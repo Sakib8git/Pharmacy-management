@@ -3,18 +3,20 @@ import { BrandMark } from "@/components/shared/brand-mark";
 import { LoginForm } from "@/features/auth/login-form";
 import { FirebaseLoginForm } from "@/features/auth/firebase-login-form";
 import { DEMO_USERS } from "@/server/db/seed";
-import { ROLE_LABELS } from "@/lib/permissions";
+import { getT } from "@/i18n/server";
+import { LanguageSwitch } from "@/i18n/client";
 
 export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next } = await searchParams;
+  const t = await getT();
   const firebase = process.env.AUTH_DRIVER === "firebase";
   const db = process.env.DB_DRIVER === "mongodb" ? "MongoDB Atlas" : "this machine";
   // Demo accounts are only listed in local development, never in production builds.
   const demo =
     process.env.NODE_ENV !== "production" && (process.env.AUTH_DRIVER ?? "local") === "local"
-      ? DEMO_USERS.map((u) => ({ email: u.email, password: u.password, role: ROLE_LABELS[u.role], name: u.name }))
+      ? DEMO_USERS.map((u) => ({ email: u.email, password: u.password, role: t(`roles.${u.role}`), name: u.name }))
       : [];
 
   return (
@@ -34,22 +36,21 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <BrandMark className="size-10" />
           <div>
             <div className="text-lg font-semibold text-sidebar-accent-foreground">MediLedger</div>
-            <div className="text-xs text-sidebar-foreground/70">Pharmacy Management</div>
+            <div className="text-xs text-sidebar-foreground/70">{t("login.tagline")}</div>
           </div>
         </div>
         <div className="relative max-w-md">
           <h1 className="text-3xl leading-tight font-semibold text-sidebar-accent-foreground">
-            Every batch, every sale, every expiry — accounted for.
+            {t("login.headline")}
           </h1>
           <p className="mt-4 text-sm leading-relaxed text-sidebar-foreground/80">
-            Batch-level stock with first-expiry-first-out selling, expired stock locked out of the counter, and reports
-            built from your real transactions.
+            {t("login.intro")}
           </p>
           <dl className="mt-10 grid grid-cols-3 gap-6 border-t border-sidebar-border pt-6 text-sm">
             {[
-              ["FEFO", "batch allocation"],
-              ["Audit", "trail on every change"],
-              ["Roles", "for every counter"],
+              ["FEFO", t("login.feature1")],
+              ["Audit", t("login.feature2")],
+              ["Roles", t("login.feature3")],
             ].map(([k, v]) => (
               <div key={k}>
                 <dt className="font-semibold text-sidebar-primary">{k}</dt>
@@ -59,7 +60,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           </dl>
         </div>
         <p className="relative text-xs text-sidebar-foreground/50">
-          {firebase ? "Firebase sign-in" : "Local sign-in"} · data stored on {db}
+          {firebase ? t("login.footerFirebase") : t("login.footerLocal")} · {t("login.dataOn", { where: db })}
         </p>
       </aside>
 
@@ -69,8 +70,13 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             <BrandMark className="size-9" />
             <span className="text-lg font-semibold">MediLedger</span>
           </div>
-          <h2 className="text-2xl font-semibold">Sign in</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Use your pharmacy account to continue.</p>
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <h2 className="text-2xl font-semibold">{t("login.title")}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{t("login.subtitle")}</p>
+            </div>
+            <LanguageSwitch />
+          </div>
           {firebase ? (
             <FirebaseLoginForm next={typeof next === "string" ? next : undefined} />
           ) : (

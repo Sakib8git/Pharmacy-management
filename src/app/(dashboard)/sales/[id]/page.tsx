@@ -4,11 +4,11 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { PAYMENT_METHOD_LABELS } from "@/components/shared/status-badges";
 import { DateText, Money } from "@/components/layout/app-settings";
 import { requirePage } from "@/server/auth/current-user";
 import { getSaleDetail } from "@/server/services/sale.service";
 import { can } from "@/lib/permissions";
+import { getT } from "@/i18n/server";
 
 export const metadata: Metadata = { title: "Sale details" };
 
@@ -19,13 +19,14 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
   if (!detail) notFound();
   const { sale: s, items } = detail;
   const showCost = can(ctx.user.role, "reports:view");
+  const t = await getT();
 
   return (
     <>
       <div className="mb-4">
         <Button variant="ghost" size="sm" asChild className="-ml-2">
           <Link href="/sales">
-            <ArrowLeft /> Sales
+            <ArrowLeft /> {t("sales.title")}
           </Link>
         </Button>
       </div>
@@ -33,18 +34,18 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{s.invoiceNumber}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            <DateText value={s.createdAt} withTime /> · by {s.userName}
+            <DateText value={s.createdAt} withTime /> · {t("sales.by", { name: s.userName })}
           </p>
         </div>
         <div className="flex gap-2">
           <Button variant="outline" asChild>
             <a href={`/invoice/${s.id}?format=thermal&print=1`} target="_blank" rel="noopener">
-              <Printer /> Receipt (80mm)
+              <Printer /> {t("sales.receipt")}
             </a>
           </Button>
           <Button asChild>
             <a href={`/invoice/${s.id}?print=1`} target="_blank" rel="noopener">
-              <Printer /> Print invoice
+              <Printer /> {t("sales.printInvoice")}
             </a>
           </Button>
         </div>
@@ -53,20 +54,20 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
       <div className="grid gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader>
-            <CardTitle>Items</CardTitle>
+            <CardTitle>{t("sales.items")}</CardTitle>
           </CardHeader>
           <CardContent className="px-0">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[620px] text-sm">
                 <thead className="text-left text-xs text-muted-foreground">
                   <tr className="border-b">
-                    <th className="px-6 pb-2 font-medium">Medicine</th>
-                    <th className="px-3 pb-2 font-medium">Batch · Expiry</th>
-                    <th className="px-3 pb-2 text-right font-medium">Qty</th>
-                    <th className="px-3 pb-2 text-right font-medium">Price</th>
-                    <th className="px-3 pb-2 text-right font-medium">Discount</th>
-                    {showCost && <th className="px-3 pb-2 text-right font-medium">Cost</th>}
-                    <th className="px-6 pb-2 text-right font-medium">Amount</th>
+                    <th className="px-6 pb-2 font-medium">{t("common.medicine")}</th>
+                    <th className="px-3 pb-2 font-medium">{t("sales.batchExpiry")}</th>
+                    <th className="px-3 pb-2 text-right font-medium">{t("sales.qty")}</th>
+                    <th className="px-3 pb-2 text-right font-medium">{t("common.price")}</th>
+                    <th className="px-3 pb-2 text-right font-medium">{t("pos.discount")}</th>
+                    {showCost && <th className="px-3 pb-2 text-right font-medium">{t("sales.cost")}</th>}
+                    <th className="px-6 pb-2 text-right font-medium">{t("common.amount")}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -104,16 +105,16 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
         <div className="space-y-4">
           <Card>
             <CardHeader>
-              <CardTitle>Summary</CardTitle>
+              <CardTitle>{t("sales.summary")}</CardTitle>
             </CardHeader>
             <CardContent>
               <dl className="space-y-1.5 text-sm">
                 {(
                   [
-                    ["Subtotal", s.subtotal],
-                    ["Item discounts", -s.itemDiscount],
-                    ["Cart discount", -s.discount],
-                    [`VAT (${s.vatPercent}%)`, s.vatAmount],
+                    [t("pos.subtotal"), s.subtotal],
+                    [t("pos.itemDiscounts"), -s.itemDiscount],
+                    [t("pos.cartDiscount"), -s.discount],
+                    [t("pos.vat", { pct: s.vatPercent }), s.vatAmount],
                   ] as [string, number][]
                 )
                   .filter(([, v], idx) => idx === 0 || v !== 0)
@@ -126,20 +127,20 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
                     </div>
                   ))}
                 <div className="flex justify-between border-t pt-2 text-base font-semibold">
-                  <dt>Total</dt>
+                  <dt>{t("common.total")}</dt>
                   <dd>
                     <Money value={s.total} />
                   </dd>
                 </div>
                 <div className="flex justify-between pt-1">
-                  <dt className="text-muted-foreground">Paid ({PAYMENT_METHOD_LABELS[s.paymentMethod]})</dt>
+                  <dt className="text-muted-foreground">{t("sales.paidWith", { method: t(`payment.${s.paymentMethod}`) })}</dt>
                   <dd>
                     <Money value={s.paidAmount} />
                   </dd>
                 </div>
                 {s.changeAmount > 0 && (
                   <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Change returned</dt>
+                    <dt className="text-muted-foreground">{t("sales.changeReturned")}</dt>
                     <dd>
                       <Money value={s.changeAmount} />
                     </dd>
@@ -147,7 +148,7 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
                 )}
                 {s.dueAmount > 0 && (
                   <div className="flex justify-between font-medium text-warning">
-                    <dt>Due</dt>
+                    <dt>{t("common.due")}</dt>
                     <dd>
                       <Money value={s.dueAmount} />
                     </dd>
@@ -155,13 +156,13 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
                 )}
                 {s.paymentReference && (
                   <div className="flex justify-between">
-                    <dt className="text-muted-foreground">Reference</dt>
+                    <dt className="text-muted-foreground">{t("sales.reference")}</dt>
                     <dd className="font-mono text-xs">{s.paymentReference}</dd>
                   </div>
                 )}
                 {showCost && (
                   <div className="mt-2 flex justify-between rounded-lg bg-success/10 px-2 py-1.5 text-success">
-                    <dt>Gross profit</dt>
+                    <dt>{t("sales.grossProfit")}</dt>
                     <dd className="font-semibold">
                       <Money value={s.profit} />
                     </dd>
@@ -172,7 +173,7 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
           </Card>
           <Card>
             <CardHeader>
-              <CardTitle>Customer</CardTitle>
+              <CardTitle>{t("common.customer")}</CardTitle>
             </CardHeader>
             <CardContent className="text-sm">
               {s.customerName ? (
@@ -187,7 +188,7 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
                   {s.customerPhone && <div className="text-muted-foreground">{s.customerPhone}</div>}
                 </>
               ) : (
-                <span className="text-muted-foreground">Walk-in customer</span>
+                <span className="text-muted-foreground">{t("common.walkInCustomer")}</span>
               )}
             </CardContent>
           </Card>

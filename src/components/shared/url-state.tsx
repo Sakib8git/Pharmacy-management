@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n/client";
 
 /** Updates URL search params (filters live in the URL so they survive refresh and can be shared). */
 export function useUpdateParams() {
@@ -94,12 +95,13 @@ export function FilterSelect({
 /** From/to date inputs bound to `from` and `to` URL params. */
 export function DateRangeFilter({ className }: { className?: string }) {
   const { update, params } = useUpdateParams();
+  const t = useT();
   const from = params.get("from") ?? "";
   const to = params.get("to") ?? "";
   return (
     <div className={cn("flex items-center gap-1.5", className)}>
       <Input type="date" aria-label="From date" value={from} max={to || undefined} onChange={(e) => update({ from: e.target.value || null })} className="h-9 w-[9.5rem]" />
-      <span className="text-xs text-muted-foreground">to</span>
+      <span className="text-xs text-muted-foreground">{t("common.to")}</span>
       <Input type="date" aria-label="To date" value={to} min={from || undefined} onChange={(e) => update({ to: e.target.value || null })} className="h-9 w-[9.5rem]" />
       {(from || to) && (
         <Button type="button" variant="ghost" size="icon-sm" aria-label="Clear dates" onClick={() => update({ from: null, to: null })}>
@@ -129,6 +131,7 @@ export function SortHeader({ label, field, className, defaultDir = "asc" }: { la
 
 export function Pagination({ page, pageSize, total }: { page: number; pageSize: number; total: number }) {
   const params = useSearchParams();
+  const t = useT();
   const pathname = usePathname();
   const pages = Math.max(1, Math.ceil(total / pageSize));
   if (total === 0) return null;
@@ -143,32 +146,28 @@ export function Pagination({ page, pageSize, total }: { page: number; pageSize: 
   const to = Math.min(page * pageSize, total);
   return (
     <div className="flex flex-col items-center justify-between gap-3 border-t px-4 py-3 text-sm text-muted-foreground sm:flex-row">
-      <span className="num">
-        Showing {from}–{to} of {total.toLocaleString()}
-      </span>
+      <span className="num">{t("common.showing", { from, to, total: total.toLocaleString() })}</span>
       <div className="flex items-center gap-1">
         <Button variant="outline" size="sm" asChild={page > 1} disabled={page <= 1}>
           {page > 1 ? (
             <Link href={href(page - 1)} scroll={false}>
-              <ChevronLeft /> Previous
+              <ChevronLeft /> {t("common.previous")}
             </Link>
           ) : (
             <span>
-              <ChevronLeft /> Previous
+              <ChevronLeft /> {t("common.previous")}
             </span>
           )}
         </Button>
-        <span className="num px-2">
-          Page {page} of {pages}
-        </span>
+        <span className="num px-2">{t("common.pageOf", { page, pages })}</span>
         <Button variant="outline" size="sm" asChild={page < pages} disabled={page >= pages}>
           {page < pages ? (
             <Link href={href(page + 1)} scroll={false}>
-              Next <ChevronRight />
+              {t("common.next")} <ChevronRight />
             </Link>
           ) : (
             <span>
-              Next <ChevronRight />
+              {t("common.next")} <ChevronRight />
             </span>
           )}
         </Button>

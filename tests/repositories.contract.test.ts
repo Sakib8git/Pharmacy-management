@@ -1008,3 +1008,36 @@ describe("POS sale input validation", () => {
     assert.equal(card.success, false, "card payments still require a reference");
   });
 });
+
+/* --------------------------------- Translations --------------------------------- */
+describe("translations", () => {
+  const flatten = (obj: Record<string, unknown>, prefix = ""): string[] =>
+    Object.entries(obj).flatMap(([k, v]) => (v && typeof v === "object" ? flatten(v as Record<string, unknown>, `${prefix}${k}.`) : [`${prefix}${k}`]));
+
+  it("every t(\"…\") key used in the code exists in the English dictionary", async () => {
+    const { en } = await import("../src/i18n/dictionaries/en");
+    const keys = new Set(flatten(en));
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(tsx?|ts)$/.test(e.name)) files.push(p);
+      }
+    };
+    walk(path.join(process.cwd(), "src"));
+    const missing = new Set<string>();
+    for (const f of files) {
+      const src = fs.readFileSync(f, "utf8");
+      for (const m of src.matchAll(/\bt\("([a-zA-Z0-9_.]+)"/g)) if (!keys.has(m[1])) missing.add(`${m[1]} (${path.basename(f)})`);
+    }
+    assert.deepEqual([...missing], []);
+  });
+
+  it("Bangla has a translation for every English key", async () => {
+    const { en } = await import("../src/i18n/dictionaries/en");
+    const { bn } = await import("../src/i18n/dictionaries/bn");
+    const bnKeys = new Set(flatten(bn as Record<string, unknown>));
+    assert.deepEqual(flatten(en).filter((k) => !bnKeys.has(k)), []);
+  });
+});

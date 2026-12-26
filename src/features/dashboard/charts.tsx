@@ -5,6 +5,7 @@ import { format, parseISO } from "date-fns";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useFormat } from "@/components/layout/app-settings";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n/client";
 
 /*
  * Chart conventions (see dataviz skill): one y-axis, recessive grid, 2px lines,
@@ -57,6 +58,7 @@ const axisProps = {
 
 export function SalesTrendChart({ data }: { data: { date: string; revenue: number; profit: number; count: number }[] }) {
   const { money } = useFormat();
+  const t = useT();
   const totalRevenue = data.reduce((s, d) => s + d.revenue, 0);
   const totalProfit = data.reduce((s, d) => s + d.profit, 0);
   return (
@@ -64,18 +66,18 @@ export function SalesTrendChart({ data }: { data: { date: string; revenue: numbe
       <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
         <div className="flex gap-6">
           <div>
-            <div className="text-xs text-muted-foreground">Revenue · 30 days</div>
+            <div className="text-xs text-muted-foreground">{t("dashboard.revenue30")}</div>
             <div className="num text-lg font-semibold">{money(totalRevenue)}</div>
           </div>
           <div>
-            <div className="text-xs text-muted-foreground">Gross profit</div>
+            <div className="text-xs text-muted-foreground">{t("dashboard.grossProfit")}</div>
             <div className="num text-lg font-semibold">{money(totalProfit)}</div>
           </div>
         </div>
         <Legend
           items={[
-            { label: "Revenue", color: "var(--series-1)" },
-            { label: "Profit", color: "var(--series-2)" },
+            { label: t("dashboard.revenue"), color: "var(--series-1)" },
+            { label: t("dashboard.profit"), color: "var(--series-2)" },
           ]}
         />
       </div>
@@ -98,8 +100,8 @@ export function SalesTrendChart({ data }: { data: { date: string; revenue: numbe
                   <ChartTooltip
                     title={`${format(parseISO(String(label)), "EEE, d MMM yyyy")} · ${payload[0].payload.count} sales`}
                     rows={[
-                      { label: "Revenue", value: payload[0].payload.revenue, color: "var(--series-1)" },
-                      { label: "Profit", value: payload[0].payload.profit, color: "var(--series-2)" },
+                      { label: t("dashboard.revenue"), value: payload[0].payload.revenue, color: "var(--series-1)" },
+                      { label: t("dashboard.profit"), value: payload[0].payload.profit, color: "var(--series-2)" },
                     ]}
                   />
                 ) : null
@@ -135,6 +137,7 @@ export function SalesTrendChart({ data }: { data: { date: string; revenue: numbe
 
 export function MonthlyRevenueChart({ data }: { data: { month: string; label: string; revenue: number; profit: number }[] }) {
   const { money } = useFormat();
+  const t = useT();
   const [active, setActive] = useState<number | null>(null);
   return (
     <div>
@@ -151,8 +154,8 @@ export function MonthlyRevenueChart({ data }: { data: { month: string; label: st
                   <ChartTooltip
                     title={format(parseISO(`${payload[0].payload.month}-01`), "MMMM yyyy")}
                     rows={[
-                      { label: "Revenue", value: payload[0].payload.revenue, color: "var(--series-1)" },
-                      { label: "Profit", value: payload[0].payload.profit, color: "var(--series-2)" },
+                      { label: t("dashboard.revenue"), value: payload[0].payload.revenue, color: "var(--series-1)" },
+                      { label: t("dashboard.profit"), value: payload[0].payload.profit, color: "var(--series-2)" },
                     ]}
                   />
                 ) : null
@@ -197,6 +200,7 @@ export function MonthlyRevenueChart({ data }: { data: { month: string; label: st
 /** Ranked list with inline magnitude bars (single series → no legend). */
 export function TopSellingList({ data }: { data: { medicineId: string; name: string; quantity: number; revenue: number }[] }) {
   const { money } = useFormat();
+  const t = useT();
   const max = Math.max(...data.map((d) => d.revenue), 1);
   return (
     <ol className="space-y-3">
@@ -213,7 +217,7 @@ export function TopSellingList({ data }: { data: { medicineId: string; name: str
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
               <div className={cn("h-full rounded-full bg-series-1")} style={{ width: `${(d.revenue / max) * 100}%` }} />
             </div>
-            <span className="num w-20 shrink-0 text-right text-xs text-muted-foreground">{d.quantity.toLocaleString()} units</span>
+            <span className="num w-20 shrink-0 text-right text-xs text-muted-foreground">{d.quantity.toLocaleString()} {t("dashboard.units")}</span>
           </div>
         </li>
       ))}

@@ -33,6 +33,7 @@ import { useFormat } from "@/components/layout/app-settings";
 import { computeTotals, percentOf, type CartDiscount } from "@/server/services/pricing";
 import { daysUntil } from "@/lib/dates";
 import { FEATURES } from "@/lib/features";
+import { useT } from "@/i18n/client";
 import { cn } from "@/lib/utils";
 import type { PaymentMethod } from "@/types/domain";
 import { completeSaleAction, customerSearchAction, posSearchAction, type PosProduct } from "@/features/trade/actions";
@@ -45,10 +46,10 @@ interface CartLine {
 
 type CustomerChoice = { id: string; name: string; phone: string | null } | { new: true; name: string; phone: string } | null;
 
-const METHODS: { value: PaymentMethod; label: string; icon: typeof Banknote }[] = [
-  { value: "cash", label: "Cash", icon: Banknote },
-  { value: "card", label: "Card", icon: CreditCard },
-  { value: "mobile_banking", label: "Mobile", icon: Smartphone },
+const METHODS: { value: PaymentMethod; labelKey: string; icon: typeof Banknote }[] = [
+  { value: "cash", labelKey: "payment.cash", icon: Banknote },
+  { value: "card", labelKey: "payment.card", icon: CreditCard },
+  { value: "mobile_banking", labelKey: "payment.mobileShort", icon: Smartphone },
 ];
 
 const baseQty = (l: CartLine) => (l.unit === "pack" ? l.quantity * l.product.packSize : l.quantity);
@@ -65,6 +66,7 @@ export function PosTerminal({
   initialCart?: PosProduct[];
 }) {
   const { money } = useFormat();
+  const t = useT();
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
   const [term, setTerm] = useState("");
@@ -89,10 +91,10 @@ export function PosTerminal({
         setProducts(items);
         then?.(items);
       } catch {
-        toast.error("Search failed. Check your session and try again.");
+        toast.error(t("pos.searchFailed"));
       }
     });
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     const t = setTimeout(() => runSearch(term), 220);
@@ -116,14 +118,14 @@ export function PosTerminal({
 
   const addProduct = (p: PosProduct) => {
     if (p.stock <= 0) {
-      toast.error(`${p.name} is out of stock (expired batches cannot be sold).`);
+      toast.error(t("pos.outOfStock", { name: p.name }));
       return;
     }
     setCart((prev) => {
       const idx = prev.findIndex((l) => l.product.id === p.id && l.unit === "unit");
       const reserved = prev.reduce((s, l) => (l.product.id === p.id ? s + baseQty(l) : s), 0);
       if (reserved + 1 > p.stock) {
-        toast.error(`Only ${p.stock} ${p.unitType} of ${p.name} available.`);
+        toast.error(t("pos.onlyAvailable", { n: p.stock, unit: p.unitType, name: p.name }));
         return prev;
       }
       if (idx >= 0) return prev.map((l, i) => (i === idx ? { ...l, quantity: l.quantity + 1 } : l));
@@ -137,7 +139,7 @@ export function PosTerminal({
       const line = next[idx];
       const max = line.product.stock - reservedFor(line.product.id, idx);
       if (baseQty(line) > max) {
-        toast.error(`Only ${max} ${line.product.unitType} of ${line.product.name} available for this line.`);
+        toast.error(t("pos.onlyAvailableLine", { n: max, unit: line.product.unitType, name: line.product.name }));
         return prev;
       }
       return next;
@@ -155,7 +157,7 @@ export function PosTerminal({
       if (exact) {
         addProduct(exact);
         setTerm("");
-      } else if (items.length === 0) toast.error(`No product found for "${q}".`);
+      } else if (items.length === 0) toast.error(t("pos.notFound", { q }));
     });
   };
 
@@ -226,7 +228,7 @@ export function PosTerminal({
         }
       } catch (err) {
         console.error(err);
-        toast.error("Could not complete the sale. Nothing was saved — please try again.");
+        toast.error(t("pos.failed"));
       }
     });
   };
@@ -258,7 +260,7 @@ export function PosTerminal({
             value={term}
             onChange={(e) => setTerm(e.target.value)}
             onKeyDown={onSearchKey}
-            placeholder={FEATURES.barcode ? "Search medicine, generic or scan barcode…  (F2)" : "Search medicine by name or generic…  (F2)"}
+            placeholder={FEATURES.barcode ? "Search medicine, generic or scan barcode…  (F2)" : t("pos.searchPlaceholder")}
             className="h-11 bg-card pr-24 pl-9 text-base"
             aria-label="Search products"
           />
@@ -299,18 +301,18 @@ export function PosTerminal({
                 <span className="text-right text-xs">
                   {out ? (
                     <span className="flex items-center gap-1 font-medium text-destructive">
-                      <PackageX className="size-3.5" /> Out
+                      <PackageX className="size-3.5" /> {t("pos.out")}
                     </span>
                   ) : (
                     <span className="num block font-medium">{p.stock}</span>
                   )}
-                  {soon && !out && <span className="mt-1 block text-[10px] font-medium text-warning">exp soon</span>}
+                  {soon && !out && <span className="mt-1 block text-[10px] font-medium text-warning">{t("pos.expSoon")}</span>}
                 </span>
               </button>
             );
           })}
           {products.length === 0 && !searching && (
-            <div className="col-span-full rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">No products found for “{term}”.</div>
+            <div className="col-span-full rounded-xl border border-dashed p-10 text-center text-sm text-muted-foreground">{t("pos.noProducts", { q: term })}</div>
           )}
         </div>
       </section>
@@ -319,12 +321,12 @@ export function PosTerminal({
       <aside className="flex flex-col rounded-xl border bg-card shadow-sm lg:sticky lg:top-20 lg:max-h-[calc(100svh-6rem)]">
         <div className="flex items-center justify-between border-b px-4 py-3">
           <h2 className="flex items-center gap-2 text-sm font-semibold">
-            <ShoppingCart className="size-4 text-primary" /> Current sale
+            <ShoppingCart className="size-4 text-primary" /> {t("pos.currentSale")}
             {cart.length > 0 && <span className="num rounded-full bg-primary/10 px-2 text-xs text-primary">{cart.length}</span>}
           </h2>
           {cart.length > 0 && (
             <Button variant="ghost" size="sm" onClick={() => setCart([])}>
-              <X /> Clear
+              <X /> {t("pos.clear")}
             </Button>
           )}
         </div>
@@ -333,7 +335,7 @@ export function PosTerminal({
           {cart.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-sm text-muted-foreground">
               <ShoppingCart className="size-8 opacity-40" />
-              Search a medicine and click it to add it to the sale.
+              {t("pos.emptyCart")}
             </div>
           ) : (
             <ul className="divide-y">
@@ -353,7 +355,7 @@ export function PosTerminal({
                           {l.unit === "pack" && ` (${l.product.packSize} ${l.product.unitType})`}
                         </div>
                       </div>
-                      <button type="button" onClick={() => setCart((prev) => prev.filter((_, j) => j !== i))} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={`Remove ${l.product.name}`}>
+                      <button type="button" onClick={() => setCart((prev) => prev.filter((_, j) => j !== i))} className="rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive" aria-label={t("pos.remove", { name: l.product.name })}>
                         <Trash2 className="size-3.5" />
                       </button>
                     </div>
@@ -404,7 +406,7 @@ export function PosTerminal({
           <CustomerSelect value={customer} onChange={setCustomer} />
 
           <div className="flex items-center gap-2">
-            <span className="w-20 shrink-0 text-xs text-muted-foreground">Discount</span>
+            <span className="w-20 shrink-0 text-xs text-muted-foreground">{t("pos.discount")}</span>
             <div className="flex rounded-lg border p-0.5 text-xs">
               {(["amount", "percent"] as const).map((t) => (
                 <button key={t} type="button" onClick={() => setDiscountType(t)} className={cn("rounded-md px-2 py-0.5", discountType === t ? "bg-muted font-medium" : "text-muted-foreground")}>
@@ -416,12 +418,12 @@ export function PosTerminal({
           </div>
 
           <dl className="space-y-1 text-sm">
-            <Row label="Subtotal" value={money(totals.subtotal)} />
-            {totals.itemDiscount > 0 && <Row label="Item discounts" value={`−${money(totals.itemDiscount)}`} tone="text-success" />}
-            {totals.discount > 0 && <Row label="Cart discount" value={`−${money(totals.discount)}`} tone="text-success" />}
-            {vatPercent > 0 && <Row label={`VAT ${vatPercent}%`} value={money(totals.vatAmount)} />}
+            <Row label={t("pos.subtotal")} value={money(totals.subtotal)} />
+            {totals.itemDiscount > 0 && <Row label={t("pos.itemDiscounts")} value={`−${money(totals.itemDiscount)}`} tone="text-success" />}
+            {totals.discount > 0 && <Row label={t("pos.cartDiscount")} value={`−${money(totals.discount)}`} tone="text-success" />}
+            {vatPercent > 0 && <Row label={t("pos.vat", { pct: vatPercent })} value={money(totals.vatAmount)} />}
             <div className="flex items-baseline justify-between border-t pt-2">
-              <dt className="font-semibold">Total</dt>
+              <dt className="font-semibold">{t("pos.total")}</dt>
               <dd className="num text-2xl font-bold tracking-tight">{money(totals.total)}</dd>
             </div>
           </dl>
@@ -441,14 +443,14 @@ export function PosTerminal({
                 )}
               >
                 <m.icon className="size-4" />
-                {m.label}
+                {t(m.labelKey)}
               </button>
             ))}
           </div>
 
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
-              <span className="text-xs font-medium text-muted-foreground">{method === "cash" ? "Customer paid" : hasCustomer ? "Amount paid" : "Amount"}</span>
+              <span className="text-xs font-medium text-muted-foreground">{method === "cash" ? t("pos.customerPaid") : hasCustomer ? t("pos.amountPaid") : t("pos.amount")}</span>
               <Input
                 type="number"
                 min={0}
@@ -462,7 +464,7 @@ export function PosTerminal({
             </label>
             {method === "cash" ? (
               <div className="space-y-1">
-                <span className="text-xs font-medium text-muted-foreground">{shortfall > 0 ? (hasCustomer ? "Due" : "Short by") : "Change to return"}</span>
+                <span className="text-xs font-medium text-muted-foreground">{shortfall > 0 ? (hasCustomer ? t("pos.due") : t("pos.shortBy")) : t("pos.change")}</span>
                 <div
                   aria-live="polite"
                   className={cn(
@@ -475,8 +477,8 @@ export function PosTerminal({
               </div>
             ) : (
               <label className="space-y-1">
-                <span className="text-xs text-muted-foreground">Transaction ref.</span>
-                <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Required" className="h-9" />
+                <span className="text-xs text-muted-foreground">{t("pos.reference")}</span>
+                <Input value={reference} onChange={(e) => setReference(e.target.value)} placeholder={t("pos.required")} className="h-9" />
               </label>
             )}
           </div>
@@ -491,30 +493,30 @@ export function PosTerminal({
           )}
           {cart.length > 0 && (
             <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2 text-xs">
-              <span className="text-muted-foreground">Customer can’t pay now?</span>
+              <span className="text-muted-foreground">{t("pos.cantPay")}</span>
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
                 onClick={() => {
                   if (!hasCustomer) {
-                    toast.info("Select or add the customer first — a due must belong to a customer.");
+                    toast.info(t("pos.payLaterNeedsCustomer"));
                     return;
                   }
                   setMethod("cash");
                   setReceived("0");
                 }}
               >
-                Pay later (full due)
+                {t("pos.payLater")}
               </Button>
             </div>
           )}
-          {shortfall > 0 && !hasCustomer && <p className="text-xs text-destructive">To keep the rest as due, select or add the customer (name & phone). Otherwise collect the full amount.</p>}
-          {shortfall > 0 && hasCustomer && <p className="text-xs text-warning">{money(shortfall)} will be added to the customer’s due.</p>}
+          {shortfall > 0 && !hasCustomer && <p className="text-xs text-destructive">{t("pos.needCustomer")}</p>}
+          {shortfall > 0 && hasCustomer && <p className="text-xs text-warning">{t("pos.willBeDue", { amount: money(shortfall) })}</p>}
 
           <Button className="h-11 w-full text-base" onClick={complete} disabled={blocked || submitting}>
             {submitting ? <Loader2 className="animate-spin" /> : <CheckCircle2 />}
-            Complete sale
+            {t("pos.complete")}
             <kbd className="ml-1 hidden rounded bg-primary-foreground/15 px-1.5 font-mono text-[10px] sm:inline">Ctrl ↵</kbd>
           </Button>
         </div>
@@ -526,27 +528,27 @@ export function PosTerminal({
             <span className="mb-1 flex size-12 items-center justify-center rounded-full bg-success/12 text-success">
               <CheckCircle2 className="size-6" />
             </span>
-            <DialogTitle>Sale completed</DialogTitle>
-            <DialogDescription>Invoice {done?.invoiceNumber}</DialogDescription>
+            <DialogTitle>{t("pos.completed")}</DialogTitle>
+            <DialogDescription>{t("pos.invoice", { n: done?.invoiceNumber ?? "" })}</DialogDescription>
           </DialogHeader>
           {done && (
             <dl className="space-y-1.5 rounded-lg bg-muted/50 p-3 text-sm">
-              <Row label="Total" value={money(done.total)} strong />
-              {done.change > 0 && <Row label="Change to return" value={money(done.change)} tone="text-success" strong />}
-              {done.due > 0 && <Row label="Added to customer due" value={money(done.due)} tone="text-warning" strong />}
+              <Row label={t("pos.total")} value={money(done.total)} strong />
+              {done.change > 0 && <Row label={t("pos.changeReturn")} value={money(done.change)} tone="text-success" strong />}
+              {done.due > 0 && <Row label={t("pos.addedDue")} value={money(done.due)} tone="text-warning" strong />}
             </dl>
           )}
           <DialogFooter className="flex-col gap-2 sm:flex-col">
             <Button onClick={() => done && window.open(`/invoice/${done.id}?print=1`, "_blank", "noopener")} variant="outline" className="w-full">
-              <Printer /> Print invoice
+              <Printer /> {t("pos.print")}
             </Button>
             <Button variant="ghost" asChild className="w-full">
               <Link href={done ? `/sales/${done.id}` : "/sales"}>
-                <ReceiptText /> View sale
+                <ReceiptText /> {t("pos.viewSale")}
               </Link>
             </Button>
             <Button onClick={reset} className="w-full" autoFocus>
-              <Plus /> New sale
+              <Plus /> {t("pos.newSale")}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -571,6 +573,7 @@ function CustomerSelect({ value, onChange }: { value: CustomerChoice; onChange: 
   const [adding, setAdding] = useState(false);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const t = useT();
 
   useEffect(() => {
     if (term.trim().length < 2) return;
@@ -585,9 +588,9 @@ function CustomerSelect({ value, onChange }: { value: CustomerChoice; onChange: 
         <span className="min-w-0 flex-1 truncate">
           <span className="font-medium">{value.name}</span>
           {value.phone && <span className="text-muted-foreground"> · {value.phone}</span>}
-          {"new" in value && <span className="ml-1 text-xs text-muted-foreground">(new)</span>}
+          {"new" in value && <span className="ml-1 text-xs text-muted-foreground">({t("pos.new")})</span>}
         </span>
-        <button type="button" onClick={() => onChange(null)} className="rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label="Remove customer">
+        <button type="button" onClick={() => onChange(null)} className="rounded p-0.5 text-muted-foreground hover:text-foreground" aria-label={t("pos.removeCustomer")}>
           <X className="size-3.5" />
         </button>
       </div>
@@ -604,8 +607,8 @@ function CustomerSelect({ value, onChange }: { value: CustomerChoice; onChange: 
     >
       <PopoverTrigger asChild>
         <button type="button" className="flex w-full items-center gap-2 rounded-lg border border-dashed px-3 py-2 text-sm text-muted-foreground hover:border-primary/40 hover:text-foreground">
-          <UserRound className="size-4" /> Walk-in customer
-          <span className="ml-auto text-xs">Add customer</span>
+          <UserRound className="size-4" /> {t("pos.walkIn")}
+          <span className="ml-auto text-xs">{t("pos.addCustomer")}</span>
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) p-0" align="start">
@@ -622,23 +625,23 @@ function CustomerSelect({ value, onChange }: { value: CustomerChoice; onChange: 
               setPhone("");
             }}
           >
-            <div className="text-sm font-medium">New customer</div>
-            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Name" autoFocus required className="h-8" />
-            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone (optional)" className="h-8" />
+            <div className="text-sm font-medium">{t("pos.newCustomer")}</div>
+            <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("pos.customerName")} autoFocus required className="h-8" />
+            <Input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder={t("pos.customerPhone")} className="h-8" />
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => setAdding(false)}>
-                Back
+                {t("pos.back")}
               </Button>
               <Button type="submit" size="sm">
-                Use customer
+                {t("pos.useCustomer")}
               </Button>
             </div>
           </form>
         ) : (
           <Command shouldFilter={false}>
-            <CommandInput placeholder="Search name or phone…" value={term} onValueChange={setTerm} />
+            <CommandInput placeholder={t("pos.searchCustomer")} value={term} onValueChange={setTerm} />
             <CommandList>
-              <CommandEmpty>{term.trim().length < 2 ? "Type at least 2 characters." : "No customer found."}</CommandEmpty>
+              <CommandEmpty>{term.trim().length < 2 ? t("pos.min2") : t("pos.noCustomer")}</CommandEmpty>
               {term.trim().length >= 2 && results.length > 0 && (
                 <CommandGroup>
                   {results.map((c) => (
@@ -659,7 +662,7 @@ function CustomerSelect({ value, onChange }: { value: CustomerChoice; onChange: 
               )}
               <CommandGroup>
                 <CommandItem value="__new" onSelect={() => setAdding(true)}>
-                  <UserPlus /> Add new customer
+                  <UserPlus /> {t("pos.addNewCustomer")}
                 </CommandItem>
               </CommandGroup>
             </CommandList>

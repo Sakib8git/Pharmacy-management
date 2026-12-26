@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { login, type LoginState } from "./actions";
+import { useT } from "@/i18n/client";
 
 interface DemoAccount {
   email: string;
@@ -18,6 +19,7 @@ export function LoginForm({ next, demoAccounts }: { next?: string; demoAccounts:
   const [state, action, pending] = useActionState<LoginState, FormData>(login, {});
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
+  const t = useT();
 
   const fill = (a: DemoAccount) => {
     if (emailRef.current) emailRef.current.value = a.email;
@@ -30,11 +32,11 @@ export function LoginForm({ next, demoAccounts }: { next?: string; demoAccounts:
       <form action={action} className="mt-8 space-y-4">
         {next && <input type="hidden" name="next" value={next} />}
         <div className="space-y-1.5">
-          <Label htmlFor="email">Email</Label>
+          <Label htmlFor="email">{t("login.email")}</Label>
           <Input ref={emailRef} id="email" name="email" type="email" autoComplete="username" defaultValue={state.email} required className="h-10" />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="password">Password</Label>
+          <Label htmlFor="password">{t("login.password")}</Label>
           <Input ref={passwordRef} id="password" name="password" type="password" autoComplete="current-password" required className="h-10" />
         </div>
         {state.error && (
@@ -45,7 +47,7 @@ export function LoginForm({ next, demoAccounts }: { next?: string; demoAccounts:
         )}
         <Button type="submit" className="h-10 w-full" disabled={pending}>
           {pending ? <Loader2 className="animate-spin" /> : <LogIn />}
-          Sign in
+          {t("login.submit")}
         </Button>
       </form>
 
@@ -53,7 +55,7 @@ export function LoginForm({ next, demoAccounts }: { next?: string; demoAccounts:
         <div className="mt-10">
           <div className="mb-3 flex items-center gap-3 text-xs text-muted-foreground">
             <span className="h-px flex-1 bg-border" />
-            Demo accounts (local only)
+            {t("login.demo")}
             <span className="h-px flex-1 bg-border" />
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -70,7 +72,7 @@ export function LoginForm({ next, demoAccounts }: { next?: string; demoAccounts:
               </button>
             ))}
           </div>
-          <p className="mt-3 text-center text-xs text-muted-foreground">Click an account to sign in. Passwords are in the README.</p>
+          <p className="mt-3 text-center text-xs text-muted-foreground">{t("login.demoHint")}</p>
         </div>
       )}
     </>

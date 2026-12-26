@@ -5,12 +5,14 @@ import { requirePage } from "@/server/auth/current-user";
 import { getSettings } from "@/server/services/settings.service";
 import { str } from "@/lib/params";
 import { todayKey } from "@/lib/dates";
+import { getT } from "@/i18n/server";
 
 export const metadata: Metadata = { title: "Point of Sale" };
 
 export default async function PosPage({ searchParams }: PageProps<"/pos">) {
   const ctx = await requirePage("pos:use");
   const sp = await searchParams;
+  const t = await getT();
   const [settings, products] = await Promise.all([getSettings(ctx.repos, ctx.branchId), posSearchAction("")]);
 
   // Optional preselection, e.g. a refill started from the Loyal Customers page: /pos?customer=<id>&add=<medicineId>
@@ -43,8 +45,8 @@ export default async function PosPage({ searchParams }: PageProps<"/pos">) {
   return (
     <>
       <div className="mb-4">
-        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">Point of Sale</h1>
-        <p className="mt-1 text-sm text-muted-foreground">Search a medicine by name and add it. Stock is taken from the earliest-expiring batch; expired batches are never sold.</p>
+        <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{t("pos.title")}</h1>
+        <p className="mt-1 text-sm text-muted-foreground">{t("pos.subtitle")}</p>
       </div>
       <PosTerminal
         key={`${customer?.id ?? "walk-in"}-${addIds.join(",")}`}

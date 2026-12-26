@@ -5,7 +5,7 @@ import { ArrowLeft, MapPin, Pencil, Phone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
-import { PAYMENT_METHOD_LABELS } from "@/components/shared/status-badges";
+import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { DateText, Money } from "@/components/layout/app-settings";
 import { CollectDueDialog, CustomerDialog, DeleteCustomerButton } from "@/features/business/dialogs";
 import { requirePage } from "@/server/auth/current-user";

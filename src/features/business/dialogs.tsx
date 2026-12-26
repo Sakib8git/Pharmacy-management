@@ -10,9 +10,10 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, NativeSelect } from "@/components/shared/form";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { PAYMENT_METHOD_LABELS } from "@/components/shared/status-badges";
+import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { useFormat } from "@/components/layout/app-settings";
 import type { ActionResult } from "@/lib/errors";
+import { useT } from "@/i18n/client";
 import { EXPENSE_CATEGORIES, PAYMENT_METHODS, type Customer, type Expense } from "@/types/domain";
 import { collectDueAction, deleteCustomerAction, deleteExpenseAction, saveCustomerAction, saveExpenseAction } from "./actions";
 
@@ -45,6 +46,7 @@ function useFormSubmit<T>(action: (data: Record<string, unknown>) => Promise<Act
 /* -------------------------------- Customers ------------------------------- */
 export function CustomerDialog({ customer, trigger }: { customer?: Customer; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const t = useT();
   const router = useRouter();
   const { pending, errors, submit, setErrors } = useFormSubmit(saveCustomerAction, (res) => {
     setOpen(false);
@@ -62,7 +64,7 @@ export function CustomerDialog({ customer, trigger }: { customer?: Customer; tri
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
-            <Plus /> Add customer
+            <Plus /> {t("customers.add")}
           </Button>
         )}
       </DialogTrigger>
@@ -97,13 +99,14 @@ export function CustomerDialog({ customer, trigger }: { customer?: Customer; tri
 
 export function CollectDueDialog({ customerId, outstanding }: { customerId: string; outstanding: number }) {
   const [open, setOpen] = useState(false);
+  const t = useT();
   const { money } = useFormat();
   const { pending, errors, submit } = useFormSubmit(collectDueAction, () => setOpen(false));
   return (
     <Dialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
       <DialogTrigger asChild>
         <Button>
-          <HandCoins /> Collect due
+          <HandCoins /> {t("dues.collect")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-sm">

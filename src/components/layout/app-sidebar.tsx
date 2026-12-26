@@ -19,6 +19,7 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { useAppSettings, useCan } from "./app-settings";
+import { useT } from "@/i18n/client";
 import { NAV } from "./nav";
 
 export function AppSidebar({ alertCount, refillCount = 0, debtorCount = 0 }: { alertCount: number; refillCount?: number; debtorCount?: number }) {
@@ -26,6 +27,7 @@ export function AppSidebar({ alertCount, refillCount = 0, debtorCount = 0 }: { a
   const can = useCan();
   const { pharmacyName } = useAppSettings();
   const { setOpenMobile, isMobile } = useSidebar();
+  const t = useT();
 
   return (
     <Sidebar collapsible="icon">
@@ -44,7 +46,7 @@ export function AppSidebar({ alertCount, refillCount = 0, debtorCount = 0 }: { a
           if (!items.length) return null;
           return (
             <SidebarGroup key={group.label} className="py-1.5">
-              <SidebarGroupLabel className="text-[11px] tracking-wide text-sidebar-foreground/45 uppercase">{group.label}</SidebarGroupLabel>
+              <SidebarGroupLabel className="text-[11px] tracking-wide text-sidebar-foreground/45 uppercase">{t(group.labelKey)}</SidebarGroupLabel>
               <SidebarGroupContent>
                 <SidebarMenu>
                   {items.map((item) => {
@@ -54,12 +56,12 @@ export function AppSidebar({ alertCount, refillCount = 0, debtorCount = 0 }: { a
                         <SidebarMenuButton
                           asChild
                           isActive={active}
-                          tooltip={item.label}
+                          tooltip={t(item.labelKey)}
                           className="text-sidebar-foreground/85 data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground data-[active=true]:[&_svg]:text-sidebar-primary"
                         >
                           <Link href={item.href} onClick={() => isMobile && setOpenMobile(false)}>
                             <item.icon />
-                            <span>{item.label}</span>
+                            <span>{t(item.labelKey)}</span>
                           </Link>
                         </SidebarMenuButton>
                         {item.href === "/expiry" && alertCount > 0 && (
@@ -86,7 +88,7 @@ export function AppSidebar({ alertCount, refillCount = 0, debtorCount = 0 }: { a
       </SidebarContent>
       <SidebarFooter className="px-3 pb-3 group-data-[collapsible=icon]:hidden">
         <div className="rounded-lg border border-sidebar-border bg-sidebar-accent/40 px-3 py-2 text-[11px] leading-relaxed text-sidebar-foreground/65">
-          Local mode · data saved on this computer
+          {t("nav.footer")}
         </div>
       </SidebarFooter>
       <SidebarRail />

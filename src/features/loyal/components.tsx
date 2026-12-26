@@ -14,15 +14,18 @@ import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { MedicinePicker, type PickedMedicine } from "@/components/shared/medicine-picker";
 import { customerSearchAction } from "@/features/trade/actions";
 import { cn } from "@/lib/utils";
+import { useT } from "@/i18n/client";
 import type { ActionResult } from "@/lib/errors";
 import type { RefillStatus } from "@/server/services/loyal.service";
 import { deleteRegularMedicineAction, makeLoyalAction, recordRefillAction, removeLoyalAction, saveRegularMedicineAction } from "./actions";
 
 /* ------------------------------ Countdown UI ------------------------------ */
 export function RefillBadge({ daysLeft, status, className }: { daysLeft: number; status: RefillStatus; className?: string }) {
+  const t = useT();
   const tone =
     status === "overdue" || status === "today" ? "bg-destructive/10 text-destructive" : status === "soon" ? "bg-warning/15 text-warning" : "bg-success/12 text-success";
-  const label = status === "overdue" ? `Finished ${Math.abs(daysLeft)}d ago` : status === "today" ? "Runs out today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"} left`;
+  const label =
+    status === "overdue" ? t("loyal.finishedAgo", { n: Math.abs(daysLeft) }) : status === "today" ? t("loyal.runsOutToday") : daysLeft === 1 ? t("loyal.dayLeft") : t("loyal.daysLeft", { n: daysLeft });
   const Icon = status === "ok" ? CheckCircle2 : Clock;
   return (
     <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", tone, className)}>
@@ -66,6 +69,7 @@ function useSubmit(onOk: () => void) {
 /* ---------------------------- Add loyal customer --------------------------- */
 export function AddLoyalCustomerDialog() {
   const router = useRouter();
+  const t = useT();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<"existing" | "new">("existing");
   const [term, setTerm] = useState("");
@@ -104,7 +108,7 @@ export function AddLoyalCustomerDialog() {
     >
       <DialogTrigger asChild>
         <Button>
-          <HeartPlus /> Add loyal customer
+          <HeartPlus /> {t("loyal.add")}
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
@@ -189,11 +193,12 @@ export function AddLoyalCustomerDialog() {
 
 export function RemoveLoyalButton({ customerId, name }: { customerId: string; name: string }) {
   const router = useRouter();
+  const t = useT();
   return (
     <ConfirmDialog
       trigger={
         <Button variant="outline">
-          <UserMinus /> Remove from loyal
+          <UserMinus /> {t("loyal.remove")}
         </Button>
       }
       title={`Remove ${name} from loyal customers?`}
@@ -223,6 +228,7 @@ export function RegularMedicineDialog({ customerId, item, today, trigger }: { cu
   const [qty, setQty] = useState("");
   const [days, setDays] = useState(item ? String(item.daysSupply) : "30");
   const { pending, errors, run, setErrors } = useSubmit(() => setOpen(false));
+  const t = useT();
 
   // Helper: quantity given ÷ daily dose = days of supply.
   const fromQty = Number(dose) > 0 && Number(qty) > 0 ? Math.max(1, Math.floor(Number(qty) / Number(dose))) : null;
@@ -245,7 +251,7 @@ export function RegularMedicineDialog({ customerId, item, today, trigger }: { cu
       <DialogTrigger asChild>
         {trigger ?? (
           <Button>
-            <Plus /> Add regular medicine
+            <Plus /> {t("loyal.addRegular")}
           </Button>
         )}
       </DialogTrigger>
@@ -304,6 +310,7 @@ export function RegularMedicineDialog({ customerId, item, today, trigger }: { cu
 
 export function RefillDialog({ item, today, trigger }: { item: RegularItemView; today: string; trigger?: React.ReactNode }) {
   const [open, setOpen] = useState(false);
+  const t = useT();
   const { pending, errors, run } = useSubmit(() => setOpen(false));
   const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
@@ -315,7 +322,7 @@ export function RefillDialog({ item, today, trigger }: { item: RegularItemView; 
       <DialogTrigger asChild>
         {trigger ?? (
           <Button variant="outline" size="sm">
-            <RefreshCw /> Mark refilled
+            <RefreshCw /> {t("loyal.markRefilled")}
           </Button>
         )}
       </DialogTrigger>

@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Field, FormSection, NativeSelect } from "@/components/shared/form";
 import { MedicinePicker, type PickedMedicine } from "@/components/shared/medicine-picker";
 import { useFormat } from "@/components/layout/app-settings";
-import { PAYMENT_METHOD_LABELS } from "@/components/shared/status-badges";
+import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { cn } from "@/lib/utils";
 import { PAYMENT_METHODS, type PaymentMethod, type Supplier } from "@/types/domain";
 import { createPurchaseAction, purchaseMedicineInfoAction, type PurchaseMedicineInfo } from "@/features/trade/actions";

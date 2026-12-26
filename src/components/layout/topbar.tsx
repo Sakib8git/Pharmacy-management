@@ -42,11 +42,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { logout } from "@/features/auth/actions";
 import { quickSearchMedicines, type QuickMedicineResult } from "@/features/search/actions";
-import { ROLE_LABELS } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { AlertSummary } from "@/server/services/alerts.service";
 import { useAppSettings, useCan } from "./app-settings";
 import { NAV } from "./nav";
+import { LanguageSwitch, useT } from "@/i18n/client";
 
 export function Topbar({ alerts }: { alerts: AlertSummary | null }) {
   return (
@@ -55,6 +55,7 @@ export function Topbar({ alerts }: { alerts: AlertSummary | null }) {
       <Separator orientation="vertical" className="mr-1 h-5" />
       <GlobalSearch />
       <div className="ml-auto flex items-center gap-1">
+        <LanguageSwitch className="mr-1 hidden sm:flex" />
         {alerts && <Notifications alerts={alerts} />}
         <ThemeToggle />
         <UserMenu />
@@ -70,6 +71,7 @@ function GlobalSearch() {
   const [pending, startTransition] = useTransition();
   const router = useRouter();
   const can = useCan();
+  const t = useT();
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -114,17 +116,17 @@ function GlobalSearch() {
         className="flex h-9 w-full max-w-sm items-center gap-2 rounded-lg border bg-card px-3 text-sm text-muted-foreground transition-colors hover:border-primary/30 hover:text-foreground"
       >
         <Search className="size-4" />
-        <span className="hidden truncate sm:inline">Search medicines, pages…</span>
-        <span className="sm:hidden">Search</span>
+        <span className="hidden truncate sm:inline">{t("topbar.searchPlaceholder")}</span>
+        <span className="sm:hidden">{t("topbar.searchShort")}</span>
         <kbd className="ml-auto hidden rounded border bg-muted px-1.5 font-mono text-[10px] sm:inline">Ctrl K</kbd>
       </button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Search medicines and pages">
         <Command shouldFilter={false}>
-        <CommandInput placeholder="Type a medicine name, generic or page…" value={term} onValueChange={setTerm} />
+        <CommandInput placeholder={t("topbar.searchDialog")} value={term} onValueChange={setTerm} />
         <CommandList>
-          <CommandEmpty>{pending ? "Searching…" : "No results found."}</CommandEmpty>
+          <CommandEmpty>{pending ? t("topbar.searching") : t("topbar.noResults")}</CommandEmpty>
           {medicineResults.length > 0 && (
-            <CommandGroup heading="Medicines">
+            <CommandGroup heading={t("topbar.medicinesGroup")}>
               {medicineResults.map((m) => (
                 <CommandItem key={m.id} value={`med-${m.id}`} onSelect={() => go(`/medicines/${m.id}`)}>
                   <Pill className="text-primary" />
@@ -139,13 +141,13 @@ function GlobalSearch() {
               ))}
             </CommandGroup>
           )}
-          <CommandGroup heading="Pages">
+          <CommandGroup heading={t("topbar.pagesGroup")}>
             {pages
-              .filter((p) => !term.trim() || `${p.label} ${p.keywords ?? ""}`.toLowerCase().includes(term.trim().toLowerCase()))
+              .filter((p) => !term.trim() || `${p.label} ${t(p.labelKey)} ${p.keywords ?? ""}`.toLowerCase().includes(term.trim().toLowerCase()))
               .map((p) => (
                 <CommandItem key={p.href} value={p.href} onSelect={() => go(p.href)}>
                   <p.icon />
-                  {p.label}
+                  {t(p.labelKey)}
                 </CommandItem>
               ))}
           </CommandGroup>
@@ -165,11 +167,12 @@ const ALERT_TONE = {
 };
 
 function Notifications({ alerts }: { alerts: AlertSummary }) {
+  const t = useT();
   const total = alerts.expired + alerts.outOfStock + alerts.lowStock + alerts.expiringSoon;
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label={`Notifications (${total})`}>
+        <Button variant="ghost" size="icon" className="relative" aria-label={`${t("topbar.notifications")} (${total})`}>
           <Bell />
           {total > 0 && (
             <span className="absolute top-1 right-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] leading-none font-semibold text-white">
@@ -180,13 +183,13 @@ function Notifications({ alerts }: { alerts: AlertSummary }) {
       </PopoverTrigger>
       <PopoverContent align="end" className="w-[22rem] p-0">
         <div className="border-b px-4 py-3">
-          <div className="text-sm font-semibold">Stock alerts</div>
+          <div className="text-sm font-semibold">{t("topbar.stockAlerts")}</div>
           <div className="mt-2 grid grid-cols-4 gap-2 text-center">
             {[
-              ["Expired", alerts.expired, "text-destructive"],
-              ["Out", alerts.outOfStock, "text-destructive"],
-              ["Low", alerts.lowStock, "text-warning"],
-              ["Expiring", alerts.expiringSoon, "text-warning"],
+              [t("topbar.expired"), alerts.expired, "text-destructive"],
+              [t("topbar.out"), alerts.outOfStock, "text-destructive"],
+              [t("topbar.low"), alerts.lowStock, "text-warning"],
+              [t("topbar.expiring"), alerts.expiringSoon, "text-warning"],
             ].map(([label, n, tone]) => (
               <div key={label as string} className="rounded-md bg-muted/60 py-1.5">
                 <div className={cn("num text-base font-semibold", n ? (tone as string) : "text-muted-foreground")}>{n}</div>
@@ -199,7 +202,7 @@ function Notifications({ alerts }: { alerts: AlertSummary }) {
           {alerts.items.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-4 py-8 text-center text-sm text-muted-foreground">
               <Check className="size-5 text-success" />
-              All stock levels and expiry dates look healthy.
+              {t("topbar.allHealthy")}
             </div>
           ) : (
             alerts.items.map((a) => {
@@ -220,10 +223,10 @@ function Notifications({ alerts }: { alerts: AlertSummary }) {
         </div>
         <div className="flex border-t text-sm">
           <Link href="/inventory?status=low" className="flex-1 px-4 py-2.5 text-center text-muted-foreground hover:bg-muted/60 hover:text-foreground">
-            Stock levels
+            {t("topbar.stockLevels")}
           </Link>
           <Link href="/expiry" className="flex-1 border-l px-4 py-2.5 text-center text-muted-foreground hover:bg-muted/60 hover:text-foreground">
-            Expiry tracker
+            {t("topbar.expiryTracker")}
           </Link>
         </div>
       </PopoverContent>
@@ -233,19 +236,20 @@ function Notifications({ alerts }: { alerts: AlertSummary }) {
 
 function ThemeToggle() {
   const { theme, setTheme } = useTheme();
+  const t = useT();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Change theme">
+        <Button variant="ghost" size="icon" aria-label={t("topbar.theme")}>
           <Sun className="dark:hidden" />
           <Moon className="hidden dark:block" />
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {[
-          ["light", "Light", Sun],
-          ["dark", "Dark", Moon],
-          ["system", "System", Monitor],
+          ["light", t("topbar.light"), Sun],
+          ["dark", t("topbar.dark"), Moon],
+          ["system", t("topbar.system"), Monitor],
         ].map(([value, label, Icon]) => {
           const I = Icon as typeof Sun;
           return (
@@ -263,6 +267,7 @@ function ThemeToggle() {
 
 function UserMenu() {
   const { user } = useAppSettings();
+  const t = useT();
   const initials = user.name
     .split(/\s+/)
     .slice(0, 2)
@@ -275,7 +280,7 @@ function UserMenu() {
           <span className="flex size-8 items-center justify-center rounded-full bg-primary/12 text-xs font-semibold text-primary">{initials}</span>
           <span className="hidden text-left leading-tight md:block">
             <span className="block text-sm font-medium">{user.name}</span>
-            <span className="block text-[11px] text-muted-foreground">{ROLE_LABELS[user.role]}</span>
+            <span className="block text-[11px] text-muted-foreground">{t(`roles.${user.role}`)}</span>
           </span>
         </button>
       </DropdownMenuTrigger>
@@ -284,17 +289,20 @@ function UserMenu() {
           <div className="text-sm font-medium">{user.name}</div>
           <div className="truncate text-xs text-muted-foreground">{user.email}</div>
         </DropdownMenuLabel>
+        <div className="px-2 py-1.5 sm:hidden">
+          <LanguageSwitch />
+        </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>
           <Link href="/profile">
             <UserRound />
-            My profile
+            {t("topbar.profile")}
           </Link>
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onClick={() => logout()}>
           <LogOut />
-          Sign out
+          {t("topbar.signOut")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

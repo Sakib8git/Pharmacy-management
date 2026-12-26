@@ -88,6 +88,15 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
       manual refill recording; POS sales to a loyal customer restart the countdown automatically (days = quantity ÷ daily dose)
 - [x] SQLite migration `0001_loyal_customers` (additive), MongoDB collection `regular_medicines` + indexes; contract tests on both (62 tests)
 
+### English / বাংলা ✅ (core screens) · 🚧 (remaining screens)
+- [x] Language system (`src/i18n`): cookie-based per browser, EN | বাং switch in the top bar, user menu (mobile) and login page;
+      `<html lang>` follows the choice; Noto Sans Bengali font for Bangla text
+- [x] Translated: navigation, top bar, login, dashboard (incl. charts), POS, sales list & detail, Payment Due, Loyal Customers,
+      customers list, shared badges/pagination/date filter
+- [x] Tests: every `t("…")` key exists in English; Bangla has every English key
+- [ ] Still English: medicines, categories, inventory, expiry, purchases, suppliers, expenses, reports, activity, invoice print,
+      dialog/form internals, and server-side error messages
+
 ### Phase 6 — Auth & settings ⏳
 - [x] Local authentication with demo accounts
 - [ ] User management, profile/password

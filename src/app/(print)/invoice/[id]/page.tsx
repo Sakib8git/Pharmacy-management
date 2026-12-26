@@ -10,7 +10,7 @@ import { formatMoney } from "@/lib/money";
 import { formatTimestamp } from "@/lib/dates";
 import { fileUrl } from "@/lib/files";
 import { str } from "@/lib/params";
-import { PAYMENT_METHOD_LABELS } from "@/components/shared/status-badges";
+import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 
 export const metadata: Metadata = { title: "Invoice" };
 

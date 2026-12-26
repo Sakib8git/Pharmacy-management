@@ -10,6 +10,7 @@ import { requirePage } from "@/server/auth/current-user";
 import { getLoyalOverview, REFILL_ALERT_DAYS } from "@/server/services/loyal.service";
 import { can } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
+import { getT } from "@/i18n/server";
 
 export const metadata: Metadata = { title: "Loyal customers" };
 
@@ -20,21 +21,22 @@ export default async function LoyalCustomersPage() {
   const canSell = can(ctx.user.role, "pos:use");
   const overdue = due.filter((d) => d.status === "overdue" || d.status === "today").length;
   const tracked = customers.reduce((s, c) => s + c.items.length, 0);
+  const t = await getT();
 
   return (
     <>
       <PageHeader
-        title="Loyal customers"
-        description="Regular customers, the medicines they take, and a countdown to when each supply runs out."
+        title={t("loyal.title")}
+        description={t("loyal.subtitle")}
         actions={canManage && <AddLoyalCustomerDialog />}
       />
 
       <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
         {[
-          { label: "Loyal customers", value: customers.length, icon: Users, tone: "text-primary" },
-          { label: "Medicines tracked", value: tracked, icon: Pill, tone: "text-info" },
-          { label: `Refill due (≤ ${REFILL_ALERT_DAYS} days)`, value: due.length, icon: AlarmClock, tone: due.length ? "text-warning" : "text-muted-foreground" },
-          { label: "Finished / runs out today", value: overdue, icon: AlarmClock, tone: overdue ? "text-destructive" : "text-muted-foreground" },
+          { label: t("loyal.count"), value: customers.length, icon: Users, tone: "text-primary" },
+          { label: t("loyal.tracked"), value: tracked, icon: Pill, tone: "text-info" },
+          { label: t("loyal.refillDueStat", { days: REFILL_ALERT_DAYS }), value: due.length, icon: AlarmClock, tone: due.length ? "text-warning" : "text-muted-foreground" },
+          { label: t("loyal.finishedStat"), value: overdue, icon: AlarmClock, tone: overdue ? "text-destructive" : "text-muted-foreground" },
         ].map((s) => (
           <div key={s.label} className="rounded-xl border bg-card p-4">
             <div className="flex items-start justify-between">
@@ -51,13 +53,13 @@ export default async function LoyalCustomersPage() {
         <div className="flex items-center justify-between border-b px-4 py-3">
           <div>
             <h2 className="flex items-center gap-2 font-semibold">
-              <AlarmClock className="size-4 text-warning" /> Refill due
+              <AlarmClock className="size-4 text-warning" /> {t("loyal.refillDue")}
             </h2>
-            <p className="text-xs text-muted-foreground">Medicines finishing within {REFILL_ALERT_DAYS} days or already finished — contact the customer or prepare the refill.</p>
+            <p className="text-xs text-muted-foreground">{t("loyal.refillDueDesc", { days: REFILL_ALERT_DAYS })}</p>
           </div>
         </div>
         {due.length === 0 ? (
-          <EmptyState compact icon={HeartHandshake} title="No refills due" description={`Nobody's medicine runs out in the next ${REFILL_ALERT_DAYS} days.`} />
+          <EmptyState compact icon={HeartHandshake} title={t("loyal.noRefills")} description={t("loyal.noRefillsDesc", { days: REFILL_ALERT_DAYS })} />
         ) : (
           <ul className="divide-y">
             {due.map((d) => (
@@ -77,8 +79,8 @@ export default async function LoyalCustomersPage() {
                     {d.medicineName}
                     <span className="text-muted-foreground">
                       {" "}
-                      · {d.daysSupply} days given on <DateText value={d.lastDispensedAt} />
-                      {d.dosePerDay ? ` · ${d.dosePerDay}/day` : ""}
+                      · {t("loyal.givenOn", { days: d.daysSupply })} <DateText value={d.lastDispensedAt} />
+                      {d.dosePerDay ? ` · ${t("loyal.perDay", { n: d.dosePerDay })}` : ""}
                     </span>
                   </div>
                   <div className="mt-2 max-w-sm">
@@ -89,13 +91,13 @@ export default async function LoyalCustomersPage() {
                   <div className="text-right">
                     <RefillBadge daysLeft={d.daysLeft} status={d.status} />
                     <div className="mt-1 text-xs text-muted-foreground">
-                      {d.daysLeft < 0 ? "Finished on" : "Runs out"} <DateText value={d.runsOutOn} />
+                      {d.daysLeft < 0 ? t("loyal.finishedOn") : t("loyal.runsOut")} <DateText value={d.runsOutOn} />
                     </div>
                   </div>
                   {canSell && (
                     <Button size="sm" asChild>
                       <Link href={`/pos?customer=${d.customerId}&add=${d.medicineId}`}>
-                        <ShoppingCart /> Sell refill
+                        <ShoppingCart /> {t("loyal.sellRefill")}
                       </Link>
                     </Button>
                   )}
@@ -108,10 +110,10 @@ export default async function LoyalCustomersPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 font-semibold">All loyal customers</h2>
+        <h2 className="mb-3 font-semibold">{t("loyal.all")}</h2>
         {customers.length === 0 ? (
           <div className="rounded-xl border bg-card">
-            <EmptyState icon={Users} title="No loyal customers yet" description="Add your regular customers to track their medicines and get refill reminders." action={canManage && <AddLoyalCustomerDialog />} />
+            <EmptyState icon={Users} title={t("loyal.none")} description={t("loyal.noneDesc")} action={canManage && <AddLoyalCustomerDialog />} />
           </div>
         ) : (
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -120,22 +122,22 @@ export default async function LoyalCustomersPage() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="truncate font-medium group-hover:text-primary">{customer.name}</div>
-                    <div className="text-xs text-muted-foreground">{customer.phone ?? "No phone"}</div>
+                    <div className="text-xs text-muted-foreground">{customer.phone ?? t("loyal.noPhone")}</div>
                   </div>
                   <span className="shrink-0 rounded-full bg-accent px-2 py-0.5 text-xs font-medium text-accent-foreground">
-                    {items.length} medicine{items.length === 1 ? "" : "s"}
+                    {items.length === 1 ? t("loyal.medicine1") : t("loyal.medicinesN", { n: items.length })}
                   </span>
                 </div>
                 {next ? (
                   <div className="mt-3 space-y-1.5">
                     <div className="flex items-center justify-between gap-2 text-sm">
-                      <span className="truncate text-muted-foreground">Next: {next.medicineName}</span>
+                      <span className="truncate text-muted-foreground">{t("loyal.nextMed", { name: next.medicineName })}</span>
                       <RefillBadge daysLeft={next.daysLeft} status={next.status} />
                     </div>
                     <SupplyBar remaining={next.remaining} status={next.status} />
                   </div>
                 ) : (
-                  <p className="mt-3 text-sm text-muted-foreground">No regular medicines yet — open to add.</p>
+                  <p className="mt-3 text-sm text-muted-foreground">{t("loyal.noMeds")}</p>
                 )}
               </Link>
             ))}

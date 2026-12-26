@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Field, NativeSelect } from "@/components/shared/form";
-import { PAYMENT_METHOD_LABELS } from "@/components/shared/status-badges";
+import { PAYMENT_METHOD_LABELS } from "@/lib/labels";
 import { useFormat } from "@/components/layout/app-settings";
 import { PAYMENT_METHODS } from "@/types/domain";
 import { recordPurchasePaymentAction } from "@/features/trade/actions";
