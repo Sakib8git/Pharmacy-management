@@ -36,7 +36,7 @@ export function toCsv(t: ExportTable): string {
 
 export async function toXlsx(t: ExportTable): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Nirapod Pharmacy Management";
+  wb.creator = "MediLedger";
   const ws = wb.addWorksheet(t.title.slice(0, 31).replace(/[\\/?*[\]:]/g, "-"));
   let rowIdx = 1;
   if (!t.plain) {

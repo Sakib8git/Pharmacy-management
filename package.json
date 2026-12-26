@@ -15,7 +15,8 @@
     "test:contract": "node --conditions=react-server --import tsx --test --test-concurrency=1 tests/repositories.contract.test.ts",
     "test": "npm run test:contract",
     "db:migrate-to-mongo": "node --conditions=react-server --import tsx scripts/migrate-sqlite-to-mongo.ts",
-    "firebase:check": "node --import tsx scripts/firebase-check.ts"
+    "firebase:check": "node --import tsx scripts/firebase-check.ts",
+    "firebase:create-user": "node --conditions=react-server --import tsx scripts/firebase-create-user.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -26,6 +27,7 @@
     "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.4",
     "exceljs": "^4.4.0",
+    "firebase": "^13.5.1",
     "firebase-admin": "^14.7.0",
     "jose": "^6.3.1",
     "jspdf": "^4.2.1",

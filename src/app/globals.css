@@ -54,7 +54,7 @@
 }
 
 :root {
-  /* Nirapod design tokens — calm clinical teal on warm neutrals */
+  /* MediLedger design tokens — calm clinical teal on warm neutrals */
   --background: oklch(0.982 0.003 95);
   --foreground: oklch(0.22 0.02 235);
   --card: oklch(1 0 0);

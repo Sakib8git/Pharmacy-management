@@ -1,11 +1,11 @@
 import type { Settings } from "@/types/domain";
 
 export const DEFAULT_SETTINGS: Settings = {
-  pharmacyName: "Nirapod Pharmacy",
+  pharmacyName: "Demo Pharmacy",
   logoKey: null,
   address: "House 12, Road 5, Dhanmondi, Dhaka 1205",
   phone: "+880 1700-000000",
-  email: "info@nirapod.local",
+  email: "info@pharmacy.local",
   currency: "BDT",
   dateFormat: "dd MMM yyyy",
   invoicePrefix: "INV",

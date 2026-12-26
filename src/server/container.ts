@@ -63,7 +63,7 @@ async function build(): Promise<Container> {
   }
 
   const storage = process.env.STORAGE_DRIVER === "firebase" ? createFirebaseStorageProvider() : createLocalStorageProvider();
-  const auth = process.env.AUTH_DRIVER === "firebase" ? createFirebaseAuthProvider() : createLocalAuthProvider(repos);
+  const auth = process.env.AUTH_DRIVER === "firebase" ? createFirebaseAuthProvider(repos) : createLocalAuthProvider(repos);
   return { repos, storage, auth };
 }
 

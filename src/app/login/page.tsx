@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BrandMark } from "@/components/shared/brand-mark";
 import { LoginForm } from "@/features/auth/login-form";
+import { FirebaseLoginForm } from "@/features/auth/firebase-login-form";
 import { DEMO_USERS } from "@/server/db/seed";
 import { ROLE_LABELS } from "@/lib/permissions";
 
@@ -8,6 +9,8 @@ export const metadata: Metadata = { title: "Sign in" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const { next } = await searchParams;
+  const firebase = process.env.AUTH_DRIVER === "firebase";
+  const db = process.env.DB_DRIVER === "mongodb" ? "MongoDB Atlas" : "this machine";
   // Demo accounts are only listed in local development, never in production builds.
   const demo =
     process.env.NODE_ENV !== "production" && (process.env.AUTH_DRIVER ?? "local") === "local"
@@ -30,7 +33,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <div className="relative flex items-center gap-3">
           <BrandMark className="size-10" />
           <div>
-            <div className="text-lg font-semibold text-sidebar-accent-foreground">Nirapod</div>
+            <div className="text-lg font-semibold text-sidebar-accent-foreground">MediLedger</div>
             <div className="text-xs text-sidebar-foreground/70">Pharmacy Management</div>
           </div>
         </div>
@@ -55,18 +58,24 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
             ))}
           </dl>
         </div>
-        <p className="relative text-xs text-sidebar-foreground/50">Local development build · data stored on this machine</p>
+        <p className="relative text-xs text-sidebar-foreground/50">
+          {firebase ? "Firebase sign-in" : "Local sign-in"} · data stored on {db}
+        </p>
       </aside>
 
       <main className="flex items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-sm">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
             <BrandMark className="size-9" />
-            <span className="text-lg font-semibold">Nirapod</span>
+            <span className="text-lg font-semibold">MediLedger</span>
           </div>
           <h2 className="text-2xl font-semibold">Sign in</h2>
           <p className="mt-1 text-sm text-muted-foreground">Use your pharmacy account to continue.</p>
-          <LoginForm next={typeof next === "string" ? next : undefined} demoAccounts={demo} />
+          {firebase ? (
+            <FirebaseLoginForm next={typeof next === "string" ? next : undefined} />
+          ) : (
+            <LoginForm next={typeof next === "string" ? next : undefined} demoAccounts={demo} />
+          )}
         </div>
       </main>
     </div>

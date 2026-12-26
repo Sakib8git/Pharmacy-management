@@ -54,7 +54,7 @@ export function readMongoConfig(env: NodeJS.ProcessEnv = process.env): { uri: st
 }
 
 export async function connectMongo(uri: string, dbName: string): Promise<MongoHandle> {
-  const client = new MongoClient(uri, { appName: "nirapod-pharmacy", serverSelectionTimeoutMS: 15000 });
+  const client = new MongoClient(uri, { appName: "mediledger", serverSelectionTimeoutMS: 15000 });
   try {
     await client.connect();
   } catch (err) {

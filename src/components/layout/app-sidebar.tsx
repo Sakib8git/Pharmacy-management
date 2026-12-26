@@ -33,8 +33,8 @@ export function AppSidebar({ alertCount }: { alertCount: number }) {
         <Link href="/" className="flex items-center gap-2.5 overflow-hidden rounded-md px-1 py-1" onClick={() => isMobile && setOpenMobile(false)}>
           <BrandMark className="size-8 shrink-0" />
           <div className="min-w-0 leading-tight group-data-[collapsible=icon]:hidden">
-            <div className="truncate text-sm font-semibold text-sidebar-accent-foreground">{pharmacyName}</div>
-            <div className="text-[11px] text-sidebar-foreground/60">Pharmacy Management</div>
+            <div className="truncate text-sm font-semibold text-sidebar-accent-foreground">MediLedger</div>
+            <div className="truncate text-[11px] text-sidebar-foreground/60">{pharmacyName}</div>
           </div>
         </Link>
       </SidebarHeader>

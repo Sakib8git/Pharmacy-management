@@ -862,3 +862,39 @@ for (const driver of [sqliteDriver, mongoDriver]) {
       }));
   });
 }
+
+/* --------------------------- Firebase auth provider rules --------------------------- */
+describe("firebase auth provider", () => {
+  it("accepts only fresh password sign-ins that match an active pharmacy user", async () => {
+    const { createFirebaseAuthProvider } = await import("../src/server/auth/providers");
+    const inst = await sqliteDriver.make();
+    try {
+      const r = inst.repos;
+      const b = await r.branches.create({ name: "Main", address: null, phone: null, isDefault: true });
+      const active = await r.users.create({ name: "Active", email: "active@x.com", role: "manager", isActive: true, branchId: b.id, passwordHash: "unused" });
+      await r.users.create({ name: "Off", email: "off@x.com", role: "admin", isActive: false, branchId: b.id, passwordHash: "unused" });
+      const now = Math.floor(Date.now() / 1000);
+      const tokens: Record<string, unknown> = {
+        good: { uid: "1", email: "ACTIVE@x.com", auth_time: now - 10, firebase: { sign_in_provider: "password" } },
+        stale: { uid: "1", email: "active@x.com", auth_time: now - 3600, firebase: { sign_in_provider: "password" } },
+        google: { uid: "1", email: "active@x.com", auth_time: now, firebase: { sign_in_provider: "google.com" } },
+        anonymous: { uid: "2", auth_time: now, firebase: { sign_in_provider: "anonymous" } },
+        inactive: { uid: "3", email: "off@x.com", auth_time: now, firebase: { sign_in_provider: "password" } },
+        stranger: { uid: "4", email: "nobody@x.com", auth_time: now, firebase: { sign_in_provider: "password" } },
+      };
+      const provider = createFirebaseAuthProvider(r, async (t) => {
+        if (!(t in tokens)) throw new Error("invalid signature");
+        return tokens[t] as never;
+      });
+      const user = await provider.authenticate({ idToken: "good" });
+      assert.deepEqual([user?.id, user?.role], [active.id, "manager"]);
+      assert.equal((user as unknown as Record<string, unknown>).passwordHash, undefined);
+      for (const t of ["stale", "google", "anonymous", "inactive", "stranger", "forged", ""]) {
+        assert.equal(await provider.authenticate({ idToken: t }), null, `token "${t}" must be rejected`);
+      }
+      assert.equal(await provider.authenticate({ email: "active@x.com", password: "x" }), null, "passwords are not accepted in Firebase mode");
+    } finally {
+      await inst.cleanup();
+    }
+  });
+});

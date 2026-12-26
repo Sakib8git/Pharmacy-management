@@ -33,19 +33,51 @@ export function createLocalAuthProvider(repos: Repositories): AuthProvider {
   };
 }
 
+/** The parts of a verified Firebase ID token we rely on. */
+export interface VerifiedFirebaseToken {
+  uid: string;
+  email?: string;
+  auth_time: number;
+  firebase: { sign_in_provider: string };
+}
+
+export type FirebaseTokenVerifier = (idToken: string) => Promise<VerifiedFirebaseToken>;
+
+/** Only tokens from a sign-in within this window are accepted (prevents replay of old tokens). */
+export const FIREBASE_MAX_AUTH_AGE_SECONDS = 5 * 60;
+
 /**
- * Firebase Authentication — NOT IMPLEMENTED YET (Phase 8).
- *
- * Plan: the login page signs in with the Firebase client SDK and posts the ID
- * token; here we verify it with firebase-admin (`getAuth().verifyIdToken`),
- * then look up our user by email / firebase uid and issue the same session
- * cookie as local auth. Service account credentials stay server-side only.
+ * Firebase Authentication. The browser signs in with the Firebase client SDK
+ * and sends the ID token; here it is verified with firebase-admin (signature,
+ * audience, expiry and revocation). The email is then matched to our own user
+ * record, which decides the role and whether the account is active — so the
+ * permission model is identical to local auth.
  */
-export function createFirebaseAuthProvider(): AuthProvider {
+export function createFirebaseAuthProvider(repos: Repositories, verify?: FirebaseTokenVerifier): AuthProvider {
+  const verifier: FirebaseTokenVerifier =
+    verify ??
+    (async (idToken) => {
+      const { getFirebaseAdminAuth } = await import("@/server/firebase/admin");
+      return (await getFirebaseAdminAuth().verifyIdToken(idToken, true)) as VerifiedFirebaseToken;
+    });
+
   return {
     name: "firebase",
-    async authenticate() {
-      throw new Error("Firebase Authentication is not configured yet. Set AUTH_DRIVER=local.");
+    async authenticate({ idToken }) {
+      if (!idToken || typeof idToken !== "string" || idToken.length > 4096) return null;
+      let token: VerifiedFirebaseToken;
+      try {
+        token = await verifier(idToken);
+      } catch {
+        return null; // invalid, expired or revoked
+      }
+      if (token.firebase?.sign_in_provider !== "password" || !token.email) return null;
+      if (Date.now() / 1000 - token.auth_time > FIREBASE_MAX_AUTH_AGE_SECONDS) return null;
+      const user = await repos.users.findByEmailWithSecret(token.email);
+      if (!user || !user.isActive) return null;
+      // eslint-disable-next-line @typescript-eslint/no-unused-vars
+      const { passwordHash, ...safe } = user;
+      return safe;
     },
   };
 }

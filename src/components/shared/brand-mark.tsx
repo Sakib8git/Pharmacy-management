@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Nirapod logomark: a rounded capsule split by a cross — pharmacy + care. */
+/** MediLedger logomark: a rounded capsule split by a cross — pharmacy + care. */
 export function BrandMark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 32 32" aria-hidden className={cn("size-8", className)}>

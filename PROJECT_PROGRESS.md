@@ -1,4 +1,4 @@
-# Project Progress — Nirapod Pharmacy Management System
+# Project Progress — MediLedger Pharmacy Management System
 
 _Last updated: 2026-12-26 (MongoDB adapter added)_
 
@@ -97,8 +97,14 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] SQLite data migrated to Atlas with `npm run db:migrate-to-mongo -- --confirm` — all counts and totals verified (2026-12-26)
 - [ ] ⚠️ Atlas now contains the 4 demo accounts with public passwords — replace them with real accounts (user management UI is Phase 6)
 - [x] Firebase project created; Admin credentials in `.env.local`; `npm run firebase:check` OK (Auth reachable, no Storage bucket yet) — 2026-12-26
-- [ ] Firebase web app config (`NEXT_PUBLIC_FIREBASE_*`) — needed for browser sign-in
-- [ ] Firebase Auth adapter (sign-in with Firebase, roles from our user records)
+- [x] Firebase web app config (`NEXT_PUBLIC_FIREBASE_*`) in `.env.local`; Email/Password provider enabled; `localhost` authorized
+- [x] Firebase Auth adapter (`AUTH_DRIVER=firebase`): browser sign-in with Firebase JS SDK (in-memory persistence) → server verifies
+      the ID token (signature, expiry, revocation, auth within 5 min, password provider) → active app user with the same email →
+      app session cookie. Local password login refused in Firebase mode. "Forgot password?" via Firebase reset email.
+- [x] `npm run firebase:create-user` (and `db:create-admin` in Firebase mode) creates/updates the Firebase login for an app user
+- [x] Verified live against the Firebase project with a temporary user (created → signed in → verified → tampered/wrong-password/
+      deactivated rejected → deleted) and unit-tested provider rules
+- [ ] Phase 6 user management: create/disable users in Firebase too when AUTH_DRIVER=firebase
 - [ ] Firebase Storage adapter (needs a bucket — Blaze plan decision pending)
 - [ ] ⚠️ Rotate the service-account key that was pasted into chat (key id 57ed1c41…)
 

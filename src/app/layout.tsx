@@ -6,7 +6,7 @@ import "./globals.css";
 const inter = Inter({ variable: "--font-inter", subsets: ["latin"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Nirapod — Pharmacy Management", template: "%s · Nirapod" },
+  title: { default: "MediLedger — Pharmacy Management", template: "%s · MediLedger" },
   description: "Inventory, sales, purchases and reporting for your pharmacy.",
 };
 
