@@ -5,7 +5,8 @@ import { isDateKey } from "./dates";
  * Zod helpers that accept both FormData strings and JS values.
  * Money fields accept taka (e.g. "12.50") and output integer paisa.
  */
-const emptyToUndefined = (v: unknown) => (typeof v === "string" && v.trim() === "" ? undefined : v);
+// Empty strings (FormData) and null (JSON from client components) both mean "not provided".
+const emptyToUndefined = (v: unknown) => (v === null || (typeof v === "string" && v.trim() === "") ? undefined : v);
 
 export const requiredText = (label: string, max = 200) =>
   z.string({ error: `${label} is required.` }).trim().min(1, `${label} is required.`).max(max, `${label} is too long.`);

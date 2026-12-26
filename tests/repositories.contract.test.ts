@@ -993,3 +993,18 @@ for (const driver of [sqliteDriver, mongoDriver]) {
       }));
   });
 }
+
+/* ----------------- Action input validation (exact client payload shapes) ----------------- */
+describe("POS sale input validation", () => {
+  it("accepts what the POS sends (null reference for cash, new customer without phone, % discount)", async () => {
+    const { saleSchema } = await import("../src/features/trade/schema");
+    const base = { lines: [{ medicineId: "m1", unit: "pack", quantity: 1 }], discount: { type: "percent", value: 5 }, paymentMethod: "cash", paymentReference: null, amountReceived: 50, payInFull: false };
+    const r1 = saleSchema.safeParse({ ...base, customer: { name: "bofi", phone: "" } });
+    assert.ok(r1.success, JSON.stringify(!r1.success && r1.error.issues));
+    assert.deepEqual([r1.data?.paymentReference, r1.data?.amountReceived, r1.data?.discount], [null, 5000, { type: "percent", value: 5 }]);
+    assert.ok(saleSchema.safeParse({ ...base, customer: null, amountReceived: 66.5, payInFull: true }).success);
+    assert.ok(saleSchema.safeParse({ ...base, customer: { id: "c1" } }).success);
+    const card = saleSchema.safeParse({ ...base, paymentMethod: "card", customer: null });
+    assert.equal(card.success, false, "card payments still require a reference");
+  });
+});

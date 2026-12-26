@@ -219,7 +219,9 @@ export function PosTerminal({
           setDone(res.data);
           runSearch(term);
         } else if (!res.ok) {
-          toast.error(res.message);
+          // The POS has no inline field highlights, so show the specific problem.
+          const detail = res.fieldErrors ? Object.values(res.fieldErrors)[0] : undefined;
+          toast.error(detail ?? res.message);
           runSearch(term); // refresh stock figures
         }
       } catch (err) {
