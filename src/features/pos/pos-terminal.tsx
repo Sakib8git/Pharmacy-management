@@ -32,6 +32,7 @@ import { MedicineThumb } from "@/components/shared/medicine-thumb";
 import { useFormat } from "@/components/layout/app-settings";
 import { computeTotals, percentOf, type CartDiscount } from "@/server/services/pricing";
 import { daysUntil } from "@/lib/dates";
+import { FEATURES } from "@/lib/features";
 import { cn } from "@/lib/utils";
 import type { PaymentMethod } from "@/types/domain";
 import { completeSaleAction, customerSearchAction, posSearchAction, type PosProduct } from "@/features/trade/actions";
@@ -52,16 +53,27 @@ const METHODS: { value: PaymentMethod; label: string; icon: typeof Banknote }[] 
 
 const baseQty = (l: CartLine) => (l.unit === "pack" ? l.quantity * l.product.packSize : l.quantity);
 
-export function PosTerminal({ vatPercent, initialProducts }: { vatPercent: number; initialProducts: PosProduct[] }) {
+export function PosTerminal({
+  vatPercent,
+  initialProducts,
+  initialCustomer = null,
+  initialCart = [],
+}: {
+  vatPercent: number;
+  initialProducts: PosProduct[];
+  initialCustomer?: { id: string; name: string; phone: string | null } | null;
+  initialCart?: PosProduct[];
+}) {
   const { money } = useFormat();
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
   const [term, setTerm] = useState("");
   const [products, setProducts] = useState<PosProduct[]>(initialProducts);
   const [searching, startSearch] = useTransition();
-  const [cart, setCart] = useState<CartLine[]>([]);
-  const [customer, setCustomer] = useState<CustomerChoice>(null);
-  const [discountType, setDiscountType] = useState<"amount" | "percent">("amount");
+  const [cart, setCart] = useState<CartLine[]>(() => initialCart.filter((p) => p.stock > 0).map((p) => ({ product: p, unit: "unit" as const, quantity: 1 })));
+  const [customer, setCustomer] = useState<CustomerChoice>(initialCustomer);
+  // Discounts are a percentage of the product prices by default.
+  const [discountType, setDiscountType] = useState<"amount" | "percent">("percent");
   const [discountValue, setDiscountValue] = useState("");
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const [received, setReceived] = useState("");
@@ -137,9 +149,9 @@ export function PosTerminal({ vatPercent, initialProducts }: { vatPercent: numbe
     e.preventDefault();
     const q = term.trim();
     if (!q) return;
-    // Barcode scanners type the code and press Enter: add the exact match (or the single result).
+    // Enter adds the only matching medicine (or, with barcode scanning enabled, the exact barcode match).
     runSearch(q, (items) => {
-      const exact = items.find((i) => i.barcode === q) ?? (items.length === 1 ? items[0] : null);
+      const exact = (FEATURES.barcode ? items.find((i) => i.barcode === q) : undefined) ?? (items.length === 1 ? items[0] : null);
       if (exact) {
         addProduct(exact);
         setTerm("");
@@ -244,13 +256,15 @@ export function PosTerminal({ vatPercent, initialProducts }: { vatPercent: numbe
             value={term}
             onChange={(e) => setTerm(e.target.value)}
             onKeyDown={onSearchKey}
-            placeholder="Search medicine, generic or scan barcode…  (F2)"
+            placeholder={FEATURES.barcode ? "Search medicine, generic or scan barcode…  (F2)" : "Search medicine by name or generic…  (F2)"}
             className="h-11 bg-card pr-24 pl-9 text-base"
             aria-label="Search products"
           />
-          <span className="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1 text-xs text-muted-foreground">
-            <ScanBarcode className="size-3.5" /> Enter to add
-          </span>
+          {FEATURES.barcode && (
+            <span className="pointer-events-none absolute top-1/2 right-3 flex -translate-y-1/2 items-center gap-1 text-xs text-muted-foreground">
+              <ScanBarcode className="size-3.5" /> Enter to add
+            </span>
+          )}
         </div>
 
         <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2 2xl:grid-cols-3">
@@ -316,8 +330,8 @@ export function PosTerminal({ vatPercent, initialProducts }: { vatPercent: numbe
         <div className="scrollbar-thin min-h-24 flex-1 overflow-y-auto">
           {cart.length === 0 ? (
             <div className="flex flex-col items-center gap-2 px-6 py-10 text-center text-sm text-muted-foreground">
-              <ScanBarcode className="size-8 opacity-40" />
-              Scan a barcode or click a product to start.
+              <ShoppingCart className="size-8 opacity-40" />
+              Search a medicine and click it to add it to the sale.
             </div>
           ) : (
             <ul className="divide-y">
@@ -432,7 +446,7 @@ export function PosTerminal({ vatPercent, initialProducts }: { vatPercent: numbe
 
           <div className="grid grid-cols-2 gap-2">
             <label className="space-y-1">
-              <span className="text-xs text-muted-foreground">{method === "cash" ? "Cash received" : hasCustomer ? "Amount paid" : "Amount"}</span>
+              <span className="text-xs font-medium text-muted-foreground">{method === "cash" ? "Customer paid" : hasCustomer ? "Amount paid" : "Amount"}</span>
               <Input
                 type="number"
                 min={0}
@@ -440,14 +454,20 @@ export function PosTerminal({ vatPercent, initialProducts }: { vatPercent: numbe
                 value={received}
                 onChange={(e) => setReceived(e.target.value)}
                 placeholder={(totals.total / 100).toFixed(2)}
-                className="num h-9"
+                className="num h-11 text-lg font-semibold"
                 disabled={method !== "cash" && !hasCustomer}
               />
             </label>
             {method === "cash" ? (
               <div className="space-y-1">
-                <span className="text-xs text-muted-foreground">{shortfall > 0 ? (hasCustomer ? "Due" : "Short by") : "Change"}</span>
-                <div className={cn("num flex h-9 items-center rounded-lg bg-muted/60 px-3 text-sm font-semibold", shortfall > 0 ? (hasCustomer ? "text-warning" : "text-destructive") : "text-success")}>
+                <span className="text-xs font-medium text-muted-foreground">{shortfall > 0 ? (hasCustomer ? "Due" : "Short by") : "Change to return"}</span>
+                <div
+                  aria-live="polite"
+                  className={cn(
+                    "num flex h-11 items-center rounded-lg px-3 text-lg font-bold",
+                    shortfall > 0 ? (hasCustomer ? "bg-warning/10 text-warning" : "bg-destructive/10 text-destructive") : "bg-success/10 text-success",
+                  )}
+                >
                   {money(shortfall > 0 ? shortfall : change)}
                 </div>
               </div>
@@ -467,7 +487,27 @@ export function PosTerminal({ vatPercent, initialProducts }: { vatPercent: numbe
               ))}
             </div>
           )}
-          {shortfall > 0 && !hasCustomer && <p className="text-xs text-destructive">Select a customer to record a due, or collect the full amount.</p>}
+          {cart.length > 0 && (
+            <div className="flex items-center justify-between gap-2 rounded-lg border border-dashed px-3 py-2 text-xs">
+              <span className="text-muted-foreground">Customer can’t pay now?</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  if (!hasCustomer) {
+                    toast.info("Select or add the customer first — a due must belong to a customer.");
+                    return;
+                  }
+                  setMethod("cash");
+                  setReceived("0");
+                }}
+              >
+                Pay later (full due)
+              </Button>
+            </div>
+          )}
+          {shortfall > 0 && !hasCustomer && <p className="text-xs text-destructive">To keep the rest as due, select or add the customer (name & phone). Otherwise collect the full amount.</p>}
           {shortfall > 0 && hasCustomer && <p className="text-xs text-warning">{money(shortfall)} will be added to the customer’s due.</p>}
 
           <Button className="h-11 w-full text-base" onClick={complete} disabled={blocked || submitting}>

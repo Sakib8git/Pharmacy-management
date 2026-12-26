@@ -6,6 +6,8 @@ import type {
   Purchase,
   PurchaseItem,
   PurchaseWithSupplier,
+  RegularMedicine,
+  RegularMedicineWithCustomer,
   Sale,
   SaleItem,
   Supplier,
@@ -17,6 +19,7 @@ import type {
   DateRange,
   PaymentRepository,
   PurchaseRepository,
+  RegularMedicineRepository,
   SaleItemWithDate,
   SaleRepository,
   SupplierPaymentRepository,
@@ -231,16 +234,23 @@ function customerTotalsStages(): Document[] {
   ];
 }
 
+/** Documents written before loyal customers existed have no isLoyal field. */
+function toCustomer<T extends Customer>(doc: Doc | null | undefined): T | null {
+  const c = fromDoc<T>(doc);
+  if (c) c.isLoyal = c.isLoyal === true;
+  return c;
+}
+
 export function customerRepo(ctx: MongoCtx): CustomerRepository {
   const customers = col(ctx, C.customers);
   return {
     async list(search) {
       if (search?.trim()) {
         const rx = contains(search);
-        const rows = fromDocs<Customer>(await customers.find({ $or: [{ name: rx }, { phone: rx }] }, so(ctx)).toArray());
+        const rows = (await customers.find({ $or: [{ name: rx }, { phone: rx }] }, so(ctx)).toArray()).map((d) => toCustomer<Customer>(d)!);
         return rows.sort((a, b) => compareNocase(a.name, b.name)).slice(0, 20);
       }
-      return fromDocs<Customer>(await customers.find({}, so(ctx)).toArray()).sort((a, b) => compareNocase(a.name, b.name));
+      return (await customers.find({}, so(ctx)).toArray()).map((d) => toCustomer<Customer>(d)!).sort((a, b) => compareNocase(a.name, b.name));
     },
     async listWithTotals(search) {
       const match: Document = {};
@@ -249,30 +259,85 @@ export function customerRepo(ctx: MongoCtx): CustomerRepository {
         match.$or = [{ name: rx }, { phone: rx }];
       }
       const rows = await customers.aggregate<Doc>([{ $match: match }, ...customerTotalsStages()], so(ctx)).toArray();
-      return fromDocs<CustomerWithTotals>(rows).sort((a, b) => compareNocase(a.name, b.name));
+      return rows.map((d) => toCustomer<CustomerWithTotals>(d)!).sort((a, b) => compareNocase(a.name, b.name));
     },
     async findById(id) {
-      return fromDoc<Customer>(await customers.findOne({ _id: id }, so(ctx)));
+      return toCustomer<Customer>(await customers.findOne({ _id: id }, so(ctx)));
     },
     async findWithTotals(id) {
       const rows = await customers.aggregate<Doc>([{ $match: { _id: id } }, ...customerTotalsStages()], so(ctx)).toArray();
-      return fromDoc<CustomerWithTotals>(rows[0] ?? null);
+      return toCustomer<CustomerWithTotals>(rows[0] ?? null);
     },
     async findByPhone(phone) {
-      return fromDoc<Customer>(await customers.findOne({ phone: phone.trim() }, so(ctx)));
+      return toCustomer<Customer>(await customers.findOne({ phone: phone.trim() }, so(ctx)));
+    },
+    async listLoyal() {
+      return (await customers.find({ isLoyal: true }, so(ctx)).toArray()).map((d) => toCustomer<Customer>(d)!).sort((a, b) => compareNocase(a.name, b.name));
+    },
+    async setLoyal(id, isLoyal) {
+      await customers.updateOne({ _id: id }, { $set: { isLoyal, updatedAt: nowISO() } }, so(ctx));
     },
     async create(data) {
       const now = nowISO();
-      const doc = nullify({ ...data, _id: newId(), createdAt: now, updatedAt: now } as Doc, ["phone", "address"]);
+      const doc = withDefaults(nullify({ ...data, _id: newId(), createdAt: now, updatedAt: now } as Doc, ["phone", "address"]), { isLoyal: false });
       await customers.insertOne(doc, so(ctx));
-      return fromDoc<Customer>(doc)!;
+      return toCustomer<Customer>(doc)!;
     },
     async update(id, data) {
       const row = await customers.findOneAndUpdate({ _id: id }, { $set: stripUndefined({ ...data, updatedAt: nowISO() }) }, { ...so(ctx), returnDocument: "after" });
-      return fromDoc<Customer>(row) as Customer;
+      return toCustomer<Customer>(row) as Customer;
     },
     async delete(id) {
+      // regular_medicines.customer_id has ON DELETE CASCADE in SQLite.
+      await col(ctx, C.regularMedicines).deleteMany({ customerId: id }, so(ctx));
       await customers.deleteOne({ _id: id }, so(ctx));
+    },
+  };
+}
+
+/* ---------------------------- Regular medicines ---------------------------- */
+export function regularMedicineRepo(ctx: MongoCtx): RegularMedicineRepository {
+  const items = col(ctx, C.regularMedicines);
+  return {
+    async findById(id) {
+      return fromDoc<RegularMedicine>(await items.findOne({ _id: id }, so(ctx)));
+    },
+    async listByCustomer(customerId) {
+      return fromDocs<RegularMedicine>(await items.find({ customerId }, so(ctx)).toArray()).sort((a, b) => compareNocase(a.medicineName, b.medicineName));
+    },
+    async listActiveWithCustomer() {
+      const rows = await items
+        .aggregate<Doc>(
+          [
+            { $match: { isActive: true } },
+            { $lookup: { from: C.customers, localField: "customerId", foreignField: "_id", pipeline: [{ $project: { name: 1, phone: 1, isLoyal: 1 } }], as: "_c" } },
+            { $unwind: "$_c" },
+            { $match: { "_c.isLoyal": true } },
+            { $addFields: { customerName: "$_c.name", customerPhone: "$_c.phone" } },
+            { $project: { _c: 0 } },
+          ],
+          so(ctx),
+        )
+        .toArray();
+      return fromDocs<RegularMedicineWithCustomer>(rows).sort((a, b) => compareNocase(a.customerName, b.customerName) || compareNocase(a.medicineName, b.medicineName));
+    },
+    async findActive(customerId, medicineId) {
+      return fromDoc<RegularMedicine>(await items.findOne({ customerId, medicineId, isActive: true }, so(ctx)));
+    },
+    async create(data) {
+      if (!(await col(ctx, C.customers).findOne({ _id: data.customerId }, so(ctx)))) throw foreignKeyError("regular_medicines.customer_id");
+      if (!(await col(ctx, C.medicines).findOne({ _id: data.medicineId }, so(ctx)))) throw foreignKeyError("regular_medicines.medicine_id");
+      const now = nowISO();
+      const doc = withDefaults(nullify({ ...data, _id: newId(), createdAt: now, updatedAt: now } as Doc, ["dosePerDay", "notes"]), { isActive: true });
+      await items.insertOne(doc, so(ctx));
+      return fromDoc<RegularMedicine>(doc)!;
+    },
+    async update(id, data) {
+      const row = await items.findOneAndUpdate({ _id: id }, { $set: stripUndefined({ ...data, updatedAt: nowISO() }) }, { ...so(ctx), returnDocument: "after" });
+      return fromDoc<RegularMedicine>(row) as RegularMedicine;
+    },
+    async delete(id) {
+      await items.deleteOne({ _id: id }, so(ctx));
     },
   };
 }
@@ -348,6 +413,9 @@ export function saleRepo(ctx: MongoCtx): SaleRepository {
     },
     async listDueByCustomer(customerId) {
       return fromDocs<Sale>(await sales.find({ customerId, dueAmount: { $gt: 0 } }, so(ctx)).sort({ createdAt: 1 }).toArray());
+    },
+    async listWithDue() {
+      return fromDocs<Sale>(await sales.find({ dueAmount: { $gt: 0 } }, so(ctx)).sort({ createdAt: 1 }).toArray());
     },
     async updateDue(id, paidAmount, dueAmount) {
       await sales.updateOne({ _id: id }, { $set: { paidAmount, dueAmount } }, so(ctx));

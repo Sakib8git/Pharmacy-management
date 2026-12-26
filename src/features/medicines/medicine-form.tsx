@@ -12,6 +12,7 @@ import { Field, FormSection, NativeSelect } from "@/components/shared/form";
 import { MedicineThumb } from "@/components/shared/medicine-thumb";
 import { useFormat } from "@/components/layout/app-settings";
 import { fileUrl } from "@/lib/files";
+import { FEATURES } from "@/lib/features";
 import { DOSAGE_FORMS, PACK_UNITS, UNIT_TYPES, type Category, type Medicine } from "@/types/domain";
 import { saveMedicine } from "./actions";
 
@@ -197,6 +198,7 @@ export function MedicineForm({ medicine, categories, defaultMinStock }: { medici
       </div>
 
       <div className="space-y-5">
+        {FEATURES.productImages && (
         <FormSection title="Product image">
           <div className="flex flex-col items-center gap-3">
             {preview && !removeImage ? (
@@ -228,15 +230,21 @@ export function MedicineForm({ medicine, categories, defaultMinStock }: { medici
             {err("image") && <p className="text-xs text-destructive">{err("image")}</p>}
           </div>
         </FormSection>
+        )}
 
         <FormSection title="Inventory">
           <div className="space-y-4">
             <Field label="Low-stock alert at" htmlFor="minStock" error={err("minStock")} hint="Alert when sellable stock falls to this many base units">
               <Input id="minStock" name="minStock" type="number" min={0} step={1} defaultValue={medicine?.minStock ?? defaultMinStock} />
             </Field>
-            <Field label="Barcode" htmlFor="barcode" error={err("barcode")} hint="Scan or type; must be unique">
-              <Input id="barcode" name="barcode" defaultValue={medicine?.barcode ?? ""} placeholder="e.g. 8941100500017" aria-invalid={!!err("barcode")} />
-            </Field>
+            {FEATURES.barcode ? (
+              <Field label="Barcode" htmlFor="barcode" error={err("barcode")} hint="Scan or type; must be unique">
+                <Input id="barcode" name="barcode" defaultValue={medicine?.barcode ?? ""} placeholder="e.g. 8941100500017" aria-invalid={!!err("barcode")} />
+              </Field>
+            ) : (
+              // Hidden feature: keep any stored barcode unchanged on save.
+              <input type="hidden" name="barcode" value={medicine?.barcode ?? ""} />
+            )}
           </div>
         </FormSection>
 

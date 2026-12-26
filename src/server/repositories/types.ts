@@ -28,6 +28,8 @@ import type {
   Purchase,
   PurchaseItem,
   PurchaseWithSupplier,
+  RegularMedicine,
+  RegularMedicineWithCustomer,
   Sale,
   SaleItem,
   Settings,
@@ -202,7 +204,7 @@ export interface SupplierPaymentRepository {
 }
 
 /* -------------------------------- Customers ------------------------------- */
-export type CustomerInput = Pick<Customer, "name" | "phone" | "address">;
+export type CustomerInput = Pick<Customer, "name" | "phone" | "address"> & { isLoyal?: boolean };
 
 export interface CustomerRepository {
   list(search?: string): Promise<Customer[]>;
@@ -210,8 +212,24 @@ export interface CustomerRepository {
   findById(id: ID): Promise<Customer | null>;
   findWithTotals(id: ID): Promise<CustomerWithTotals | null>;
   findByPhone(phone: string): Promise<Customer | null>;
+  listLoyal(): Promise<Customer[]>;
+  setLoyal(id: ID, isLoyal: boolean): Promise<void>;
   create(data: CustomerInput): Promise<Customer>;
   update(id: ID, data: CustomerInput): Promise<Customer>;
+  delete(id: ID): Promise<void>;
+}
+
+/* ---------------------------- Regular medicines ---------------------------- */
+export type NewRegularMedicine = Omit<RegularMedicine, "id" | "createdAt" | "updatedAt">;
+
+export interface RegularMedicineRepository {
+  findById(id: ID): Promise<RegularMedicine | null>;
+  listByCustomer(customerId: ID): Promise<RegularMedicine[]>;
+  /** Active items of active loyal customers, with customer details. */
+  listActiveWithCustomer(): Promise<RegularMedicineWithCustomer[]>;
+  findActive(customerId: ID, medicineId: ID): Promise<RegularMedicine | null>;
+  create(data: NewRegularMedicine): Promise<RegularMedicine>;
+  update(id: ID, data: Partial<NewRegularMedicine>): Promise<RegularMedicine>;
   delete(id: ID): Promise<void>;
 }
 
@@ -239,6 +257,8 @@ export interface SaleRepository {
   itemsInRange(range: DateRange): Promise<SaleItemWithDate[]>;
   /** Customer sales that still have a due amount, oldest first. */
   listDueByCustomer(customerId: ID): Promise<Sale[]>;
+  /** Every sale that still has a due amount, oldest first. */
+  listWithDue(): Promise<Sale[]>;
   updateDue(id: ID, paidAmount: number, dueAmount: number): Promise<void>;
   countByCustomer(customerId: ID): Promise<number>;
 }
@@ -301,6 +321,7 @@ export interface Repositories {
   purchases: PurchaseRepository;
   supplierPayments: SupplierPaymentRepository;
   customers: CustomerRepository;
+  regularMedicines: RegularMedicineRepository;
   sales: SaleRepository;
   payments: PaymentRepository;
   expenses: ExpenseRepository;

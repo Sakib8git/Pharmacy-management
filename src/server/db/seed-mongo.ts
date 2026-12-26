@@ -31,6 +31,7 @@ const TABLES: Table[] = [
   t.suppliers,
   t.customers,
   t.medicines,
+  t.regularMedicines,
   t.batches,
   t.purchases,
   t.purchaseItems,

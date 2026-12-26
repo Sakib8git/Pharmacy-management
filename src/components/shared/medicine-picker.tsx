@@ -60,7 +60,7 @@ export function MedicinePicker({
       </PopoverTrigger>
       <PopoverContent className="w-(--radix-popover-trigger-width) min-w-72 p-0" align="start">
         <Command shouldFilter={false}>
-          <CommandInput placeholder="Type at least 2 letters or scan a barcode…" value={term} onValueChange={setTerm} />
+          <CommandInput placeholder="Type at least 2 letters of the name…" value={term} onValueChange={setTerm} />
           <CommandList>
             <CommandEmpty>{pending ? <Loader2 className="mx-auto size-4 animate-spin" /> : term.trim().length < 2 ? "Start typing to search." : "No medicines found."}</CommandEmpty>
             {shown.length > 0 && (

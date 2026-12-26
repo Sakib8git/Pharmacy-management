@@ -13,6 +13,7 @@ import { AdjustStockDialog, StockInDialog, StockOutDialog, WriteOffButton } from
 import { requirePage } from "@/server/auth/current-user";
 import { getMedicineDetail } from "@/server/services/medicine.service";
 import { can } from "@/lib/permissions";
+import { FEATURES } from "@/lib/features";
 import { isExpired } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 
@@ -37,7 +38,7 @@ export default async function MedicineDetailPage({ params }: PageProps<"/medicin
     ["Strength", m.strength ?? "—"],
     ["Base unit", m.unitType],
     ["Pack", m.packUnit ? `1 ${m.packUnit} = ${m.packSize} ${m.unitType}` : "Sold by unit only"],
-    ["Barcode", m.barcode ?? "—"],
+    ...(FEATURES.barcode ? ([["Barcode", m.barcode ?? "—"]] as [string, React.ReactNode][]) : []),
     ["Low-stock alert", `${m.minStock} ${m.unitType}`],
   ];
 

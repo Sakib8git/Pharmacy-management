@@ -58,7 +58,7 @@ export default async function InventoryPage({ searchParams }: PageProps<"/invent
 
       <div className="rounded-xl border bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
         <div className="flex flex-col gap-2 border-b p-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <SearchInput placeholder="Search medicine or barcode…" />
+          <SearchInput placeholder="Search medicine…" />
           <FilterSelect param="category" placeholder="Category" allLabel="All categories" options={categories.map((c) => ({ value: c.id, label: c.name }))} />
           <FilterSelect
             param="status"

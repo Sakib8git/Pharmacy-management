@@ -3,6 +3,8 @@ import {
   BarChart3,
   Boxes,
   CalendarClock,
+  HandCoins,
+  HeartHandshake,
   LayoutDashboard,
   Pill,
   ReceiptText,
@@ -58,6 +60,8 @@ export const NAV: NavGroup[] = [
       { label: "Purchases", href: "/purchases", icon: ShoppingCart, permission: "purchases:view", keywords: "buy receive" },
       { label: "Suppliers", href: "/suppliers", icon: Truck, permission: "suppliers:view", keywords: "vendors" },
       { label: "Customers", href: "/customers", icon: Users, permission: "customers:view", keywords: "due clients" },
+      { label: "Payment Due", href: "/dues", icon: HandCoins, permission: "customers:view", keywords: "baki credit owe collect" },
+      { label: "Loyal Customers", href: "/loyal", icon: HeartHandshake, permission: "customers:view", keywords: "regular refill reminder countdown" },
     ],
   },
   {

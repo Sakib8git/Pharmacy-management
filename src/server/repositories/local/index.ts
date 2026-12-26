@@ -3,7 +3,7 @@ import type { DbHandle } from "@/server/db/client";
 import type { Repositories } from "../types";
 import { batchRepo, branchRepo, categoryRepo, medicineRepo, movementRepo, userRepo } from "./catalog";
 import { activityRepo, counterRepo, expenseRepo, settingsRepo } from "./misc";
-import { customerRepo, paymentRepo, purchaseRepo, saleRepo, supplierPaymentRepo, supplierRepo } from "./trade";
+import { customerRepo, paymentRepo, purchaseRepo, regularMedicineRepo, saleRepo, supplierPaymentRepo, supplierRepo } from "./trade";
 
 /**
  * SQLite implementation of the repositories.
@@ -28,6 +28,7 @@ export function createLocalRepositories(handle: DbHandle): Repositories {
     purchases: purchaseRepo(handle),
     supplierPayments: supplierPaymentRepo(handle),
     customers: customerRepo(handle),
+    regularMedicines: regularMedicineRepo(handle),
     sales: saleRepo(handle),
     payments: paymentRepo(handle),
     expenses: expenseRepo(handle),

@@ -309,6 +309,10 @@ export function medicineRepo(ctx: MongoCtx): MedicineRepository {
       return fromDoc<Medicine>(row) as Medicine;
     },
     async delete(id) {
+      // regular_medicines.medicine_id references medicines (no cascade) — SQLite refuses this delete.
+      if (await col(ctx, C.regularMedicines).findOne({ medicineId: id }, { ...so(ctx), projection: { _id: 1 } })) {
+        throw foreignKeyError("regular_medicines.medicine_id");
+      }
       await col(ctx, C.batches).deleteMany({ medicineId: id }, so(ctx));
       await medicines.deleteOne({ _id: id }, so(ctx));
     },

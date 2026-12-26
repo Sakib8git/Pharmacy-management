@@ -120,7 +120,7 @@ function GlobalSearch() {
       </button>
       <CommandDialog open={open} onOpenChange={setOpen} title="Search" description="Search medicines and pages">
         <Command shouldFilter={false}>
-        <CommandInput placeholder="Type a medicine name, generic, barcode or page…" value={term} onValueChange={setTerm} />
+        <CommandInput placeholder="Type a medicine name, generic or page…" value={term} onValueChange={setTerm} />
         <CommandList>
           <CommandEmpty>{pending ? "Searching…" : "No results found."}</CommandEmpty>
           {medicineResults.length > 0 && (

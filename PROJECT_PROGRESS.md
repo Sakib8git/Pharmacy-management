@@ -76,6 +76,18 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] Activity log page (search, area filter, pagination)
 - [x] Service tests on SQLite and MongoDB (due allocation, report totals vs. transactions, guards)
 
+### Owner requests (2026-12-26) ✅
+- [x] Product renamed to **MediLedger**
+- [x] Barcode scanning hidden (`FEATURES.barcode = false` in `src/lib/features.ts`) — data and code kept; stored barcodes are preserved on save
+- [x] Medicine images not used (`FEATURES.productImages = false`) — upload hidden, dosage-form icons shown; Firebase Storage not needed
+- [x] POS: search by medicine name, discount defaults to % of product price, large "Customer paid" / "Change to return"
+      (e.g. ৳100 − 5% = ৳95, paid ৳200 → change ৳105), "Pay later (full due)", partial payment → due (e.g. bill ৳200, paid ৳120 → ৳80 due)
+- [x] **Payment Due** page (`/dues`): every customer who owes money, total, unpaid invoices, age, last payment, collect due; sidebar count
+- [x] **Loyal Customers** (`/loyal`): mark customers loyal, their regular medicines (daily dose, days of supply, last given),
+      countdown to run-out with progress bars, **Refill due** section (≤ 7 days / finished), "Sell refill" opens the POS pre-filled,
+      manual refill recording; POS sales to a loyal customer restart the countdown automatically (days = quantity ÷ daily dose)
+- [x] SQLite migration `0001_loyal_customers` (additive), MongoDB collection `regular_medicines` + indexes; contract tests on both (62 tests)
+
 ### Phase 6 — Auth & settings ⏳
 - [x] Local authentication with demo accounts
 - [ ] User management, profile/password
@@ -105,7 +117,7 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] Verified live against the Firebase project with a temporary user (created → signed in → verified → tampered/wrong-password/
       deactivated rejected → deleted) and unit-tested provider rules
 - [ ] Phase 6 user management: create/disable users in Firebase too when AUTH_DRIVER=firebase
-- [ ] Firebase Storage adapter (needs a bucket — Blaze plan decision pending)
+- [~] Firebase Storage adapter — not needed (owner decided: no medicine images)
 - [ ] ⚠️ Rotate the service-account key that was pasted into chat (key id 57ed1c41…)
 
 ## Notes for the MongoDB driver

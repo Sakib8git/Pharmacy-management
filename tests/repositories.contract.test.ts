@@ -495,6 +495,8 @@ for (const driver of [sqliteDriver, mongoDriver]) {
         assert.equal((await r.categories.list()).length, 11);
         assert.equal((await r.suppliers.list()).length, 4);
         assert.equal((await r.customers.list()).length, 12);
+        assert.equal((await r.customers.listLoyal()).length, 4);
+        assert.equal((await r.regularMedicines.listActiveWithCustomer()).length, 8);
         const meds = await r.medicines.listAllWithStock(branch.id, today);
         assert.equal(meds.length, 50);
         assert.ok(meds.some((m) => m.stock === 0), "some medicine is out of stock");
@@ -898,3 +900,96 @@ describe("firebase auth provider", () => {
     }
   });
 });
+
+/* -------------------- Loyal customers & payment due (both drivers) -------------------- */
+for (const driver of [sqliteDriver, mongoDriver]) {
+  describe(`loyal customers & dues: ${driver.name}`, () => {
+    type Ctx = import("../src/server/auth/current-user").ServiceContext;
+    const withCtx = async (fn: (ctx: Ctx, f: Fixture) => Promise<void>) => {
+      const inst = await driver.make();
+      try {
+        const f = await fixture(inst.repos);
+        const user = await inst.repos.users.create({ name: "Owner", email: "o@x.com", role: "admin", isActive: true, branchId: f.branch.id, passwordHash: "h" });
+        await fn({ user, branchId: f.branch.id, repos: inst.repos }, f);
+      } finally {
+        await inst.cleanup();
+      }
+    };
+
+    it("repositories: loyal flag, regular medicines, cascade and reference rules, sales with due", () =>
+      withCtx(async (ctx, f) => {
+        const r = ctx.repos;
+        const a = await r.customers.create({ name: "Amina", phone: "011", address: null });
+        const b = await r.customers.create({ name: "bashir", phone: null, address: null });
+        assert.equal(a.isLoyal, false);
+        assert.equal((await r.customers.findById(a.id))?.isLoyal, false);
+        await r.customers.setLoyal(a.id, true);
+        assert.deepEqual(names(await r.customers.listLoyal()), ["Amina"]);
+        assert.equal((await r.customers.findWithTotals(a.id))?.isLoyal, true);
+        const base = { medicineName: "x", dosePerDay: null, daysSupply: 30, lastDispensedAt: today, notes: null, isActive: true };
+        const ra = await r.regularMedicines.create({ ...base, customerId: a.id, medicineId: f.m.alpha.id, medicineName: "alpha" });
+        await r.regularMedicines.create({ ...base, customerId: b.id, medicineId: f.m.bravo.id, medicineName: "Bravo" });
+        assert.equal(ra.dosePerDay, null);
+        assert.deepEqual((await r.regularMedicines.listActiveWithCustomer()).map((x) => [x.customerName, x.medicineName]), [["Amina", "alpha"]], "only loyal customers");
+        assert.equal((await r.regularMedicines.findActive(a.id, f.m.alpha.id))?.id, ra.id);
+        assert.equal((await r.regularMedicines.update(ra.id, { daysSupply: 10 })).daysSupply, 10);
+        await assert.rejects(r.regularMedicines.create({ ...base, customerId: "missing", medicineId: f.m.alpha.id }));
+        await assert.rejects(r.medicines.delete(f.m.alpha.id), "medicine referenced by a regular medicine cannot be deleted");
+        await r.customers.delete(b.id);
+        assert.equal((await r.regularMedicines.listByCustomer(b.id)).length, 0, "deleting a customer removes their regular medicines");
+        const line = { medicineId: f.m.alpha.id, batchId: "b", medicineName: "alpha", batchNumber: "A1", expiryDate: today, quantity: 1, unitPrice: 500, unitCost: 300, discount: 0, lineTotal: 500 };
+        const saleBase = { branchId: f.branch.id, customerName: "Amina", customerPhone: null, subtotal: 500, itemDiscount: 0, discount: 0, vatPercent: 0, vatAmount: 0, total: 500, changeAmount: 0, paymentMethod: "cash" as const, paymentReference: null, totalCost: 300, profit: 200, status: "completed" as const, userId: "u", userName: "U" };
+        await r.sales.create({ ...saleBase, invoiceNumber: "D-2", customerId: a.id, paidAmount: 100, dueAmount: 400, createdAt: new Date(Date.now() - 1000).toISOString() }, [line]);
+        await r.sales.create({ ...saleBase, invoiceNumber: "D-1", customerId: a.id, paidAmount: 0, dueAmount: 500, createdAt: new Date(Date.now() - 5000).toISOString() }, [line]);
+        await r.sales.create({ ...saleBase, invoiceNumber: "P-1", customerId: null, paidAmount: 500, dueAmount: 0 }, [line]);
+        assert.deepEqual((await r.sales.listWithDue()).map((s) => s.invoiceNumber), ["D-1", "D-2"]);
+      }));
+
+    it("services: countdown, adding medicines, POS sale restarts the countdown, due overview", () =>
+      withCtx(async (ctx, f) => {
+        const loyal = await import("../src/server/services/loyal.service");
+        const { completeSale } = await import("../src/server/services/sale.service");
+        const { getDueOverview, countDebtors } = await import("../src/server/services/dues.service");
+        assert.deepEqual(
+          [loyal.refillInfo({ lastDispensedAt: addDaysKey(today, -25), daysSupply: 30 }).daysLeft, loyal.refillInfo({ lastDispensedAt: addDaysKey(today, -25), daysSupply: 30 }).status],
+          [5, "soon"],
+        );
+        assert.equal(loyal.refillInfo({ lastDispensedAt: addDaysKey(today, -30), daysSupply: 30 }).status, "today");
+        assert.equal(loyal.refillInfo({ lastDispensedAt: addDaysKey(today, -40), daysSupply: 30 }).status, "overdue");
+        assert.equal(loyal.refillInfo({ lastDispensedAt: today, daysSupply: 30 }).status, "ok");
+
+        const c = await loyal.makeLoyal(ctx, { name: "Rahima", phone: "01999", address: null });
+        assert.equal(c.isLoyal, true);
+        const plain = await ctx.repos.customers.create({ name: "Plain", phone: null, address: null });
+        await assert.rejects(loyal.addRegularMedicine(ctx, plain.id, { medicineId: f.m.bravo.id, dosePerDay: 1, daysSupply: 30, lastDispensedAt: today, notes: null }), /not a loyal customer/);
+        await loyal.addRegularMedicine(ctx, c.id, { medicineId: f.m.bravo.id, dosePerDay: 2, daysSupply: 30, lastDispensedAt: addDaysKey(today, -28), notes: "after meals" });
+        await assert.rejects(loyal.addRegularMedicine(ctx, c.id, { medicineId: f.m.bravo.id, dosePerDay: 1, daysSupply: 30, lastDispensedAt: today, notes: null }), /already/);
+        await assert.rejects(loyal.addRegularMedicine(ctx, c.id, { medicineId: f.m.alpha.id, dosePerDay: 1, daysSupply: 30, lastDispensedAt: addDaysKey(today, 1), notes: null }), /future/);
+
+        let overview = await loyal.getLoyalOverview(ctx);
+        assert.deepEqual(overview.due.map((d) => [d.customerName, d.daysLeft]), [["Rahima", 2]]);
+        assert.equal(await loyal.countRefillsDue(ctx.repos), 1);
+
+        // Buying 40 units at 2 per day at the POS restarts the countdown with 20 days, and leaves 120 (৳1.20) due.
+        const sale = await completeSale(ctx, { lines: [{ medicineId: f.m.bravo.id, unit: "unit", quantity: 40 }], discount: null, paymentMethod: "cash", paymentReference: null, amountReceived: 11_880, payInFull: false, customer: { id: c.id } });
+        assert.equal(sale.dueAmount, 120);
+        const item = (await ctx.repos.regularMedicines.findActive(c.id, f.m.bravo.id))!;
+        assert.deepEqual([item.lastDispensedAt, item.daysSupply], [today, 20]);
+        overview = await loyal.getLoyalOverview(ctx);
+        assert.equal(overview.due.length, 0);
+
+        // Manual refill and a non-loyal buyer leaves the countdown untouched.
+        await loyal.recordRefill(ctx, item.id, { date: addDaysKey(today, -3), daysSupply: 7 });
+        assert.equal(loyal.refillInfo((await ctx.repos.regularMedicines.findById(item.id))!).daysLeft, 4);
+        await completeSale(ctx, { lines: [{ medicineId: f.m.bravo.id, unit: "unit", quantity: 2 }], discount: null, paymentMethod: "cash", paymentReference: null, amountReceived: 0, payInFull: false, customer: { id: plain.id } });
+
+        const dues = await getDueOverview(ctx);
+        assert.deepEqual(dues.customers.map((x) => [x.customerName, x.totalDue, x.invoices.length, x.isLoyal]), [["Plain", 600, 1, false], ["Rahima", 120, 1, true]]);
+        assert.deepEqual([dues.totalDue, dues.invoiceCount, await countDebtors(ctx.repos)], [720, 2, 2]);
+
+        await loyal.removeLoyal(ctx, c.id);
+        assert.equal((await loyal.getLoyalOverview(ctx)).customers.length, 0);
+        assert.equal((await ctx.repos.regularMedicines.listByCustomer(c.id)).length, 1, "history kept after removal");
+      }));
+  });
+}

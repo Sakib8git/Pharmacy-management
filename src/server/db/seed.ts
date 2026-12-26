@@ -516,6 +516,35 @@ export async function seedDatabase(repos: Repositories, log: (msg: string) => vo
       }
     }
 
+    /* ---------------------------- Loyal customers --------------------------- */
+    log("Creating loyal customers…");
+    // [customer index, medicine name, dose per day, days supply, last given (days ago)]
+    const loyalPlan: [number, string, number, number, number][] = [
+      [0, "Comet", 2, 30, 27], // 3 days left
+      [0, "Angilock", 1, 30, 27],
+      [0, "Atova", 1, 30, 12],
+      [1, "Seclo", 1, 14, 16], // finished 2 days ago
+      [1, "Calbo-D", 1, 30, 5],
+      [3, "Ecosprin", 1, 30, 30], // runs out today
+      [3, "Bisocor", 1, 30, 8],
+      [5, "Secrin", 1, 30, 24], // 6 days left
+    ];
+    const loyalIdx = [...new Set(loyalPlan.map((p) => p[0]))];
+    for (const i of loyalIdx) await r.customers.setLoyal(customers[i].id, true);
+    for (const [ci, medName, dose, days, ago] of loyalPlan) {
+      const m = metas.find((x) => x.med.name === medName)!.med;
+      await r.regularMedicines.create({
+        customerId: customers[ci].id,
+        medicineId: m.id,
+        medicineName: [m.name, m.strength].filter(Boolean).join(" "),
+        dosePerDay: dose,
+        daysSupply: days,
+        lastDispensedAt: dayKey(-ago),
+        notes: null,
+        isActive: true,
+      });
+    }
+
     /* ------------------------------- Expenses ------------------------------ */
     log("Creating expenses…");
     for (let monthBack = 3; monthBack >= 0; monthBack--) {

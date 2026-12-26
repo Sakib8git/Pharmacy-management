@@ -21,7 +21,7 @@ import {
 import { useAppSettings, useCan } from "./app-settings";
 import { NAV } from "./nav";
 
-export function AppSidebar({ alertCount }: { alertCount: number }) {
+export function AppSidebar({ alertCount, refillCount = 0, debtorCount = 0 }: { alertCount: number; refillCount?: number; debtorCount?: number }) {
   const pathname = usePathname();
   const can = useCan();
   const { pharmacyName } = useAppSettings();
@@ -64,6 +64,16 @@ export function AppSidebar({ alertCount }: { alertCount: number }) {
                         </SidebarMenuButton>
                         {item.href === "/expiry" && alertCount > 0 && (
                           <SidebarMenuBadge className="bg-warning/20 text-warning">{alertCount}</SidebarMenuBadge>
+                        )}
+                        {item.href === "/dues" && debtorCount > 0 && (
+                          <SidebarMenuBadge className="bg-warning/20 text-warning" title="Customers with payment due">
+                            {debtorCount}
+                          </SidebarMenuBadge>
+                        )}
+                        {item.href === "/loyal" && refillCount > 0 && (
+                          <SidebarMenuBadge className="bg-warning/20 text-warning" title="Refills due">
+                            {refillCount}
+                          </SidebarMenuBadge>
                         )}
                       </SidebarMenuItem>
                     );

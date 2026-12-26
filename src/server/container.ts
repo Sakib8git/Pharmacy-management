@@ -20,7 +20,10 @@ interface Container {
   auth: AuthProvider;
 }
 
-const globalForContainer = globalThis as unknown as { __pharmacyContainer?: Promise<Container> };
+const globalForContainer = globalThis as unknown as { __pharmacyContainer?: Promise<Container>; __pharmacyContainerStamp?: number };
+// Changes whenever this module (or anything it imports) is re-evaluated by a dev hot reload,
+// so the cached container is rebuilt with the new repository code.
+const MODULE_STAMP = Date.now();
 
 async function build(): Promise<Container> {
   const dbDriver = process.env.DB_DRIVER ?? "local";
@@ -68,6 +71,10 @@ async function build(): Promise<Container> {
 }
 
 function container(): Promise<Container> {
+  if (globalForContainer.__pharmacyContainerStamp !== MODULE_STAMP) {
+    globalForContainer.__pharmacyContainer = undefined;
+    globalForContainer.__pharmacyContainerStamp = MODULE_STAMP;
+  }
   if (!globalForContainer.__pharmacyContainer) {
     globalForContainer.__pharmacyContainer = build().catch((err) => {
       globalForContainer.__pharmacyContainer = undefined;

@@ -22,6 +22,7 @@ export const COLLECTIONS = {
   purchaseItems: "purchase_items",
   supplierPayments: "supplier_payments",
   customers: "customers",
+  regularMedicines: "regular_medicines",
   sales: "sales",
   saleItems: "sale_items",
   payments: "payments",

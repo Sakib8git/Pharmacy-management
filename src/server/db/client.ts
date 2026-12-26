@@ -30,9 +30,17 @@ export function openDatabase(file = databasePath()): DbHandle {
 // Reuse a single connection across hot reloads in development.
 const globalForDb = globalThis as unknown as { __pharmacyDb?: DbHandle };
 
+// The connection survives hot reloads, so pending migrations are applied once per
+// module load (cheap no-op when the schema is already current).
+let migratedThisLoad = false;
+
 export function getDbHandle(): DbHandle {
   if (!globalForDb.__pharmacyDb) {
     globalForDb.__pharmacyDb = openDatabase();
+    migratedThisLoad = true;
+  } else if (!migratedThisLoad) {
+    migrate(globalForDb.__pharmacyDb.db, { migrationsFolder: path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle") });
+    migratedThisLoad = true;
   }
   return globalForDb.__pharmacyDb;
 }

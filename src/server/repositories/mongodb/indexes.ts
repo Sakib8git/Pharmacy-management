@@ -27,6 +27,10 @@ export const INDEXES: Record<string, IndexDescription[]> = {
   [C.purchaseItems]: [{ key: { purchaseId: 1 }, name: "purchase_items_purchase_idx" }],
   [C.supplierPayments]: [{ key: { supplierId: 1 }, name: "supplier_payments_supplier_idx" }],
   [C.customers]: [{ key: { phone: 1 }, name: "customers_phone_unique", unique: true, partialFilterExpression: { phone: { $type: "string" } } }],
+  [C.regularMedicines]: [
+    { key: { customerId: 1 }, name: "regular_medicines_customer_idx" },
+    { key: { medicineId: 1 }, name: "regular_medicines_medicine_idx" },
+  ],
   [C.sales]: [
     { key: { invoiceNumber: 1 }, name: "sales_invoice_unique", unique: true },
     { key: { createdAt: 1 }, name: "sales_created_idx" },

@@ -200,10 +200,29 @@ export const customers = sqliteTable(
     name: text("name").notNull(),
     phone: text("phone"),
     address: text("address"),
+    isLoyal: integer("is_loyal", { mode: "boolean" }).notNull().default(false),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [uniqueIndex("customers_phone_unique").on(t.phone)],
+);
+
+export const regularMedicines = sqliteTable(
+  "regular_medicines",
+  {
+    id: id(),
+    customerId: text("customer_id").notNull().references(() => customers.id, { onDelete: "cascade" }),
+    medicineId: text("medicine_id").notNull().references(() => medicines.id),
+    medicineName: text("medicine_name").notNull(),
+    dosePerDay: real("dose_per_day"),
+    daysSupply: integer("days_supply").notNull(),
+    lastDispensedAt: text("last_dispensed_at").notNull(),
+    notes: text("notes"),
+    isActive: integer("is_active", { mode: "boolean" }).notNull().default(true),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [index("regular_medicines_customer_idx").on(t.customerId), index("regular_medicines_medicine_idx").on(t.medicineId)],
 );
 
 export const sales = sqliteTable(

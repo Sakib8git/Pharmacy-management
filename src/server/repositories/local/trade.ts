@@ -8,6 +8,8 @@ import type {
   Purchase,
   PurchaseItem,
   PurchaseWithSupplier,
+  RegularMedicine,
+  RegularMedicineWithCustomer,
   Sale,
   SaleItem,
   Supplier,
@@ -19,6 +21,7 @@ import type {
   DateRange,
   PaymentRepository,
   PurchaseRepository,
+  RegularMedicineRepository,
   SaleItemWithDate,
   SaleRepository,
   SupplierPaymentRepository,
@@ -189,6 +192,12 @@ SELECT c.*, COUNT(s.id) AS sale_count, COALESCE(SUM(s.total), 0) AS total_purcha
   COALESCE(SUM(s.due_amount), 0) AS outstanding, MAX(s.created_at) AS last_purchase_at
 FROM customers c LEFT JOIN sales s ON s.customer_id = c.id`;
 
+function mapCustomerTotals(r: Record<string, unknown>): CustomerWithTotals {
+  const c = camelRow<CustomerWithTotals>(r);
+  c.isLoyal = Boolean(r.is_loyal);
+  return c;
+}
+
 export function customerRepo({ db, sqlite }: DbHandle): CustomerRepository {
   return {
     async list(search) {
@@ -214,14 +223,20 @@ export function customerRepo({ db, sqlite }: DbHandle): CustomerRepository {
       const rows = sqlite
         .prepare(`${CUSTOMER_TOTALS} ${where} GROUP BY c.id ORDER BY c.name COLLATE NOCASE`)
         .all(params) as Record<string, unknown>[];
-      return rows.map((r) => camelRow<CustomerWithTotals>(r));
+      return rows.map(mapCustomerTotals);
     },
     async findById(id) {
       return (db.select().from(t.customers).where(eq(t.customers.id, id)).get() as Customer) ?? null;
     },
     async findWithTotals(id) {
       const row = sqlite.prepare(`${CUSTOMER_TOTALS} WHERE c.id = @id GROUP BY c.id`).get({ id });
-      return row ? camelRow<CustomerWithTotals>(row as Record<string, unknown>) : null;
+      return row ? mapCustomerTotals(row as Record<string, unknown>) : null;
+    },
+    async listLoyal() {
+      return db.select().from(t.customers).where(eq(t.customers.isLoyal, true)).orderBy(sql`${t.customers.name} collate nocase`).all() as Customer[];
+    },
+    async setLoyal(id, isLoyal) {
+      db.update(t.customers).set({ isLoyal, updatedAt: nowISO() }).where(eq(t.customers.id, id)).run();
     },
     async findByPhone(phone) {
       return (db.select().from(t.customers).where(eq(t.customers.phone, phone.trim())).get() as Customer) ?? null;
@@ -239,6 +254,61 @@ export function customerRepo({ db, sqlite }: DbHandle): CustomerRepository {
     },
     async delete(id) {
       db.delete(t.customers).where(eq(t.customers.id, id)).run();
+    },
+  };
+}
+
+/* ---------------------------- Regular medicines ---------------------------- */
+export function regularMedicineRepo({ db, sqlite }: DbHandle): RegularMedicineRepository {
+  return {
+    async findById(id) {
+      return (db.select().from(t.regularMedicines).where(eq(t.regularMedicines.id, id)).get() as RegularMedicine) ?? null;
+    },
+    async listByCustomer(customerId) {
+      return db
+        .select()
+        .from(t.regularMedicines)
+        .where(eq(t.regularMedicines.customerId, customerId))
+        .orderBy(sql`${t.regularMedicines.medicineName} collate nocase`)
+        .all() as RegularMedicine[];
+    },
+    async listActiveWithCustomer() {
+      const rows = sqlite
+        .prepare(
+          `SELECT rm.*, c.name AS customer_name, c.phone AS customer_phone
+           FROM regular_medicines rm JOIN customers c ON c.id = rm.customer_id
+           WHERE rm.is_active = 1 AND c.is_loyal = 1
+           ORDER BY c.name COLLATE NOCASE, rm.medicine_name COLLATE NOCASE`,
+        )
+        .all() as Record<string, unknown>[];
+      return rows.map((r) => {
+        const x = camelRow<RegularMedicineWithCustomer>(r);
+        x.isActive = Boolean(r.is_active);
+        return x;
+      });
+    },
+    async findActive(customerId, medicineId) {
+      return (
+        (db
+          .select()
+          .from(t.regularMedicines)
+          .where(and(eq(t.regularMedicines.customerId, customerId), eq(t.regularMedicines.medicineId, medicineId), eq(t.regularMedicines.isActive, true)))
+          .get() as RegularMedicine) ?? null
+      );
+    },
+    async create(data) {
+      return db.insert(t.regularMedicines).values({ ...data, id: newId() }).returning().get() as RegularMedicine;
+    },
+    async update(id, data) {
+      return db
+        .update(t.regularMedicines)
+        .set({ ...data, updatedAt: nowISO() })
+        .where(eq(t.regularMedicines.id, id))
+        .returning()
+        .get() as RegularMedicine;
+    },
+    async delete(id) {
+      db.delete(t.regularMedicines).where(eq(t.regularMedicines.id, id)).run();
     },
   };
 }
@@ -330,6 +400,9 @@ export function saleRepo({ db, sqlite }: DbHandle): SaleRepository {
         .where(and(eq(t.sales.customerId, customerId), gt(t.sales.dueAmount, 0)))
         .orderBy(asc(t.sales.createdAt))
         .all() as Sale[];
+    },
+    async listWithDue() {
+      return db.select().from(t.sales).where(gt(t.sales.dueAmount, 0)).orderBy(asc(t.sales.createdAt)).all() as Sale[];
     },
     async updateDue(id, paidAmount, dueAmount) {
       db.update(t.sales).set({ paidAmount, dueAmount }).where(eq(t.sales.id, id)).run();

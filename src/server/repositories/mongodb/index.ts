@@ -3,7 +3,7 @@ import type { Repositories } from "../types";
 import { batchRepo, branchRepo, categoryRepo, medicineRepo, movementRepo, userRepo } from "./catalog";
 import { ensureIndexes } from "./indexes";
 import { activityRepo, counterRepo, expenseRepo, settingsRepo } from "./misc";
-import { customerRepo, paymentRepo, purchaseRepo, saleRepo, supplierPaymentRepo, supplierRepo } from "./trade";
+import { customerRepo, paymentRepo, purchaseRepo, regularMedicineRepo, saleRepo, supplierPaymentRepo, supplierRepo } from "./trade";
 import type { MongoCtx } from "./util";
 
 export interface MongoRepositoryOptions {
@@ -51,6 +51,7 @@ function build(client: MongoClient, ctx: MongoCtx): Repositories {
     purchases: purchaseRepo(ctx),
     supplierPayments: supplierPaymentRepo(ctx),
     customers: customerRepo(ctx),
+    regularMedicines: regularMedicineRepo(ctx),
     sales: saleRepo(ctx),
     payments: paymentRepo(ctx),
     expenses: expenseRepo(ctx),

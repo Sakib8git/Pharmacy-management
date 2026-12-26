@@ -264,6 +264,8 @@ export interface Customer {
   name: string;
   phone: string | null;
   address: string | null;
+  /** Loyal customers get regular-medicine tracking and refill reminders. */
+  isLoyal: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -273,6 +275,32 @@ export interface CustomerWithTotals extends Customer {
   totalPurchases: number;
   outstanding: number;
   lastPurchaseAt: string | null;
+}
+
+/**
+ * A medicine a loyal customer takes regularly. The next refill date is
+ * lastDispensedAt + daysSupply; the countdown is the days until that date.
+ */
+export interface RegularMedicine {
+  id: ID;
+  customerId: ID;
+  medicineId: ID;
+  medicineName: string;
+  /** Base units taken per day (optional). Used to work out days of supply from the quantity sold. */
+  dosePerDay: number | null;
+  /** How many days the last supply lasts. */
+  daysSupply: number;
+  /** Date key of the last time the medicine was given. */
+  lastDispensedAt: string;
+  notes: string | null;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RegularMedicineWithCustomer extends RegularMedicine {
+  customerName: string;
+  customerPhone: string | null;
 }
 
 export interface Sale {

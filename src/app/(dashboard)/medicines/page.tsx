@@ -62,7 +62,7 @@ export default async function MedicinesPage({ searchParams }: PageProps<"/medici
 
       <div className="rounded-xl border bg-card shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
         <div className="flex flex-col gap-2 border-b p-3 sm:flex-row sm:flex-wrap sm:items-center">
-          <SearchInput placeholder="Search name, generic, barcode…" />
+          <SearchInput placeholder="Search name, generic or brand…" />
           <FilterSelect param="category" placeholder="Category" allLabel="All categories" options={categories.map((c) => ({ value: c.id, label: c.name }))} />
           <FilterSelect param="brand" placeholder="Brand" allLabel="All brands" options={brands.map((b) => ({ value: b, label: b }))} />
           <FilterSelect

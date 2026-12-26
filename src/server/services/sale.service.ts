@@ -3,6 +3,7 @@ import { AppError, notFound } from "@/lib/errors";
 import { dayEndISO, dayStartISO, todayKey } from "@/lib/dates";
 import type { Customer, PaymentMethod } from "@/types/domain";
 import { logActivity } from "./activity";
+import { applySaleToRegularMedicines } from "./loyal.service";
 import { nextDocumentNumber } from "./numbering";
 import { allocateFefo, computeTotals, percentOf, pricePortion, type CartDiscount, type PricedPortion } from "./pricing";
 import { getSettings } from "./settings.service";
@@ -58,6 +59,7 @@ export async function completeSale(ctx: ServiceContext, input: CompleteSaleInput
     // Allocate stock and price each portion. Lines are processed in order; batches are
     // re-read after each allocation so two lines of the same medicine never double-count.
     const portions: (PricedPortion & { medicineId: string; medicineName: string; batchId: string; batchNumber: string; expiryDate: string; balanceAfter: number })[] = [];
+    const bought = new Map<string, number>();
     for (const line of input.lines) {
       const medicine = await r.medicines.findById(line.medicineId);
       if (!medicine || !medicine.isActive) throw new AppError("A product in the cart is no longer available.", "NOT_FOUND");
@@ -65,6 +67,7 @@ export async function completeSale(ctx: ServiceContext, input: CompleteSaleInput
         throw new AppError(`${medicine.name} is not sold by pack.`);
       }
       const baseQty = line.unit === "pack" ? line.quantity * medicine.packSize : line.quantity;
+      bought.set(medicine.id, (bought.get(medicine.id) ?? 0) + baseQty);
       const sellable = await r.batches.listSellable(medicine.id, ctx.branchId, today);
       const allocation = allocateFefo(sellable, baseQty);
       if (!allocation) {
@@ -181,6 +184,7 @@ export async function completeSale(ctx: ServiceContext, input: CompleteSaleInput
         userId: ctx.user.id,
       });
     }
+    if (customer) await applySaleToRegularMedicines(r, ctx.user, customer, bought);
     await logActivity(r, ctx.user, "sale.completed", "sale", sale.id, `Sale ${sale.invoiceNumber} completed (${portions.length} line${portions.length > 1 ? "s" : ""})`);
     return sale;
   });
