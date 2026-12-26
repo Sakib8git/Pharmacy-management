@@ -35,6 +35,7 @@ These demo accounts exist only in the local SQLite database and are listed on th
 | `npm run db:generate` | Generate a SQL migration after changing `src/server/db/schema.ts` |
 | `npm run db:check` | Check the MongoDB connection from `.env.local` (sign-in, ping, write/read, transaction commit + rollback) |
 | `npm run db:migrate-to-mongo -- --confirm` | Copy `data/pharmacy.db` into an **empty** MongoDB database (snapshot read, counts + totals verified). Without `--confirm` it is a dry run |
+| `npm run firebase:check` | Read-only check of the Firebase Admin credentials, Authentication and Storage bucket from `.env.local` |
 | `npm run db:create-admin -- --email you@example.com --name "Your Name"` | Create an admin account; password is typed at a hidden prompt (or `ADMIN_PASSWORD` env for non-interactive shells) |
 
 ## Architecture

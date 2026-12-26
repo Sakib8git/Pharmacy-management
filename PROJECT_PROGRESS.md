@@ -96,7 +96,11 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] `db:check` against Atlas — all checks OK (2026-12-26)
 - [x] SQLite data migrated to Atlas with `npm run db:migrate-to-mongo -- --confirm` — all counts and totals verified (2026-12-26)
 - [ ] ⚠️ Atlas now contains the 4 demo accounts with public passwords — replace them with real accounts (user management UI is Phase 6)
-- [ ] Firebase Auth / Storage adapters
+- [x] Firebase project created; Admin credentials in `.env.local`; `npm run firebase:check` OK (Auth reachable, no Storage bucket yet) — 2026-12-26
+- [ ] Firebase web app config (`NEXT_PUBLIC_FIREBASE_*`) — needed for browser sign-in
+- [ ] Firebase Auth adapter (sign-in with Firebase, roles from our user records)
+- [ ] Firebase Storage adapter (needs a bucket — Blaze plan decision pending)
+- [ ] ⚠️ Rotate the service-account key that was pasted into chat (key id 57ed1c41…)
 
 ## Notes for the MongoDB driver
 - `withTransaction` may re-run a transaction callback on transient errors. All service callbacks only touch the database.
