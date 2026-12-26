@@ -91,7 +91,7 @@ export default async function DashboardPage() {
           value={<Money value={s.monthSales} />}
           icon={CircleDollarSign}
           tone="info"
-          href="/reports?type=monthly"
+          href="/reports?type=sales&group=month"
           delta={(() => {
             const v = pctChange(s.monthSales, s.lastMonthSamePeriod);
             return v === null ? null : { value: v, label: "vs last month" };

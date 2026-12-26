@@ -177,7 +177,13 @@ export default async function SaleDetailPage({ params }: PageProps<"/sales/[id]"
             <CardContent className="text-sm">
               {s.customerName ? (
                 <>
-                  <div className="font-medium">{s.customerName}</div>
+                  {s.customerId ? (
+                    <Link href={`/customers/${s.customerId}`} className="font-medium hover:text-primary">
+                      {s.customerName}
+                    </Link>
+                  ) : (
+                    <div className="font-medium">{s.customerName}</div>
+                  )}
                   {s.customerPhone && <div className="text-muted-foreground">{s.customerPhone}</div>}
                 </>
               ) : (

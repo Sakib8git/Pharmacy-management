@@ -66,11 +66,15 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] Service tests on SQLite and MongoDB (FEFO, rollback, packs, rounding, dues, concurrent checkout, purchases, payments)
 - [ ] Sales returns/refunds (deferred by decision)
 
-### Phase 5 — Business management ⏳
-- [ ] Customers & due collection
-- [ ] Expenses
-- [ ] Reports (daily/weekly/monthly/yearly sales, purchase, profit, stock, expiry, supplier, customer) + CSV/Excel/PDF
-- [ ] Activity log
+### Phase 5 — Business management ✅ (browser click-through QA pending)
+- [x] Customers: list (search, with-due filter, totals), add/edit, delete blocked when sales exist, detail with history/payments
+- [x] Due collection: applied to the oldest unpaid invoices first, cannot exceed the outstanding amount, recorded as a payment
+- [x] Expenses: add/edit/delete, category + date filters, totals, 6-month monthly expense report
+- [x] Reports (date range + daily/weekly/monthly/yearly where relevant): sales, profit & loss (incl. expenses), medicine sales,
+      purchases, stock, expiry, suppliers, customers, expenses — summary cards, trend chart, table
+- [x] Export every report as PDF, Excel (.xlsx) and CSV (`/api/reports/export`, permission-checked)
+- [x] Activity log page (search, area filter, pagination)
+- [x] Service tests on SQLite and MongoDB (due allocation, report totals vs. transactions, guards)
 
 ### Phase 6 — Auth & settings ⏳
 - [x] Local authentication with demo accounts
@@ -88,7 +92,7 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] MongoDB demo seed via in-memory SQLite staging + bulk inserts with an `_meta.seed` completion marker
 - [x] Demo data never auto-seeded into MongoDB unless `SEED_ON_EMPTY=true`; `npm run db:create-admin` for the first admin
 - [x] `npm run db:check` (ping, write/read, transaction commit + rollback in `_connection_test`)
-- [x] Contract tests (`npm run test:contract`): repository cases × 2 drivers, inventory + sales/purchase service cases × 2 drivers, seed-safety case (53 tests)
+- [x] Contract tests (`npm run test:contract`): repository cases × 2 drivers, inventory, sales/purchase and business service cases × 2 drivers, seed-safety case (57 tests)
 - [x] `db:check` against Atlas — all checks OK (2026-12-26)
 - [x] SQLite data migrated to Atlas with `npm run db:migrate-to-mongo -- --confirm` — all counts and totals verified (2026-12-26)
 - [ ] ⚠️ Atlas now contains the 4 demo accounts with public passwords — replace them with real accounts (user management UI is Phase 6)

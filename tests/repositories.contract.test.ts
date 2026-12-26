@@ -770,3 +770,95 @@ for (const driver of [sqliteDriver, mongoDriver]) {
       }));
   });
 }
+
+/* ---------------------- Customers, expenses, reports (both drivers) ---------------------- */
+for (const driver of [sqliteDriver, mongoDriver]) {
+  describe(`business services: ${driver.name}`, () => {
+    type Ctx = import("../src/server/auth/current-user").ServiceContext;
+    const withCtx = async (fn: (ctx: Ctx, f: Fixture) => Promise<void>) => {
+      const inst = await driver.make();
+      try {
+        const f = await fixture(inst.repos);
+        const user = await inst.repos.users.create({ name: "Owner", email: "o@x.com", role: "admin", isActive: true, branchId: f.branch.id, passwordHash: "h" });
+        await fn({ user, branchId: f.branch.id, repos: inst.repos }, f);
+      } finally {
+        await inst.cleanup();
+      }
+    };
+    const cashSale = (medicineId: string, quantity: number, extra: Record<string, unknown> = {}) => ({
+      lines: [{ medicineId, unit: "unit" as const, quantity }],
+      discount: null,
+      paymentMethod: "cash" as const,
+      paymentReference: null,
+      amountReceived: 100_000_000,
+      payInFull: true,
+      customer: null,
+      ...extra,
+    });
+
+    it("due collection pays the oldest invoices first and never over-collects", () =>
+      withCtx(async (ctx, f) => {
+        const { completeSale } = await import("../src/server/services/sale.service");
+        const { collectDue, createCustomer, deleteCustomer, getCustomerDetail } = await import("../src/server/services/customer.service");
+        const c = await createCustomer(ctx, { name: "Karim", phone: "01711", address: null });
+        await assert.rejects(createCustomer(ctx, { name: "Other", phone: "01711", address: null }), /belongs to Karim/);
+        const s1 = await completeSale(ctx, cashSale(f.m.bravo.id, 10, { customer: { id: c.id }, amountReceived: 1_000, payInFull: false })); // total 3000, due 2000
+        const s2 = await completeSale(ctx, cashSale(f.m.bravo.id, 5, { customer: { id: c.id }, amountReceived: 0, payInFull: false })); // due 1500
+        assert.equal((await getCustomerDetail(ctx, c.id))?.customer.outstanding, 3_500);
+        await assert.rejects(collectDue(ctx, { customerId: c.id, amount: 3_501, method: "cash", reference: null }), /more than the outstanding/);
+        const res = await collectDue(ctx, { customerId: c.id, amount: 2_500, method: "mobile_banking", reference: "TX1" });
+        assert.deepEqual([res.outstanding, res.settled], [1_000, [s1.invoiceNumber, s2.invoiceNumber]]);
+        const a = (await ctx.repos.sales.findById(s1.id))!;
+        const b = (await ctx.repos.sales.findById(s2.id))!;
+        assert.deepEqual([a.paidAmount, a.dueAmount, b.paidAmount, b.dueAmount], [3_000, 0, 500, 1_000]);
+        await collectDue(ctx, { customerId: c.id, amount: 1_000, method: "cash", reference: null });
+        await assert.rejects(collectDue(ctx, { customerId: c.id, amount: 1, method: "cash", reference: null }), /no outstanding due/);
+        const payments = await ctx.repos.payments.listByCustomer(c.id);
+        assert.deepEqual(payments.map((p) => p.type).sort(), ["due_collection", "due_collection", "sale"]);
+        await assert.rejects(deleteCustomer(ctx, c.id), /cannot be deleted/);
+      }));
+
+    it("reports: sales, profit, products, stock, expiry and expenses agree with the transactions", () =>
+      withCtx(async (ctx, f) => {
+        const { completeSale } = await import("../src/server/services/sale.service");
+        const { createExpense } = await import("../src/server/services/customer.service");
+        const { buildReport } = await import("../src/server/services/report.service");
+        const s1 = await completeSale(ctx, cashSale(f.m.bravo.id, 60));
+        const s2 = await completeSale(ctx, cashSale(f.m.alpha.id, 2));
+        await createExpense(ctx, { category: "Rent", amount: 1_000, date: today, description: null });
+        await createExpense(ctx, { category: "Utilities", amount: 250, date: today, description: "Power" });
+        const q = { from: addDaysKey(today, -2), to: today };
+
+        const sales = await buildReport(ctx, { type: "sales", ...q, grouping: "day" });
+        assert.equal(sales.rows.length, 3, "every day in range is listed");
+        const value = (r: typeof sales, label: string) => r.summary.find((s) => s.label === label)?.value;
+        assert.equal(value(sales, "Invoices"), 2);
+        assert.equal(value(sales, "Net sales"), s1.total + s2.total);
+        assert.equal(value(sales, "Gross profit"), s1.profit + s2.profit);
+
+        const monthly = await buildReport(ctx, { type: "sales", ...q, grouping: "month" });
+        assert.ok(monthly.rows.length <= 2);
+        assert.equal(monthly.rows.reduce((s, r) => s + Number(r.net), 0), s1.total + s2.total);
+
+        const profit = await buildReport(ctx, { type: "profit", ...q, grouping: "day" });
+        assert.equal(value(profit, "Expenses"), 1_250);
+        assert.equal(value(profit, "Net profit"), s1.profit + s2.profit - 1_250);
+
+        const products = await buildReport(ctx, { type: "products", ...q, grouping: "day" });
+        assert.deepEqual(products.rows.map((r) => [r.medicine, r.quantity]), [["Bravo", 60], ["alpha", 2]]);
+
+        const stock = await buildReport(ctx, { type: "stock", ...q, grouping: "day" });
+        const bravoRow = stock.rows.find((r) => r.medicine === "Bravo")!;
+        assert.deepEqual([bravoRow.stock, bravoRow.expired, bravoRow.costValue], [10, 7, 10 * 50]);
+
+        const expiry = await buildReport(ctx, { type: "expiry", ...q, grouping: "day" });
+        assert.deepEqual(expiry.rows.map((r) => r.batch), ["B-EXP"]); // A1 is 100 days out; B-SOON sold out
+
+        const expenses = await buildReport(ctx, { type: "expenses", ...q, grouping: "day" });
+        assert.deepEqual(expenses.summary.map((s) => [s.label, s.value]), [["Total expenses", 1_250], ["Rent", 1_000], ["Utilities", 250]]);
+
+        await assert.rejects(buildReport(ctx, { type: "sales", from: today, to: addDaysKey(today, -1), grouping: "day" }), /before the end date/);
+        await assert.rejects(buildReport(ctx, { type: "sales", from: "2000-01-01", to: today, grouping: "day" }), /too many periods/);
+      }));
+  });
+}
