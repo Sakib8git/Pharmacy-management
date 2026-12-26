@@ -39,10 +39,17 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] CSV/Excel import (all-or-nothing validation) & export, import templates
 - [ ] Manual browser QA of forms and image upload
 
-### Phase 3 — Inventory ⏳
-- [ ] Stock in / stock out / adjustment with reasons
-- [ ] Stock history
-- [ ] Low/out-of-stock views, expiry tracker (expired, 30/60/90 days)
+### Phase 3 — Inventory ✅ (browser click-through QA pending)
+- [x] Stock in (new or existing batch; expiry/mfg validation; cost defaults to purchase price)
+- [x] Stock out with reasons (damaged, lost, supplier return, internal use…) — conditional decrement, never negative
+- [x] Stock adjustment to a physically counted quantity (difference recorded)
+- [x] Expired write-off (only for expired batches, removes the full remaining quantity)
+- [x] Every change: one transaction → batch update + stock movement (type, qty, balance, reason, user, time) + activity log
+- [x] Inventory pages: Stock levels (KPIs, low/out filters), Batches (live/expired/empty), Stock history (type/date/search filters)
+- [x] Expiry management: Expired / ≤30 / 31–60 / 61–90 day buckets with value at cost, warnings, write-off
+- [x] Stock actions on the medicine detail page
+- [x] Service tests on SQLite and MongoDB (stock in/out, adjustment, write-off, expiry buckets)
+- [ ] Stock transfer between branches — data model ready (`branchId`, `transfer_in/out` movement types); UI waits for multi-branch support
 
 ### Phase 4 — Sales & purchases ⏳
 - [ ] POS (search, barcode, unit/pack, discounts, VAT, payment methods, customer, due)
@@ -72,7 +79,7 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] MongoDB demo seed via in-memory SQLite staging + bulk inserts with an `_meta.seed` completion marker
 - [x] Demo data never auto-seeded into MongoDB unless `SEED_ON_EMPTY=true`; `npm run db:create-admin` for the first admin
 - [x] `npm run db:check` (ping, write/read, transaction commit + rollback in `_connection_test`)
-- [x] Contract tests (`npm run test:contract`): 15 cases × 2 drivers + seed-safety case
+- [x] Contract tests (`npm run test:contract`): repository cases × 2 drivers, inventory service cases × 2 drivers, seed-safety case (39 tests)
 - [x] `db:check` against Atlas — all checks OK (2026-12-26)
 - [x] SQLite data migrated to Atlas with `npm run db:migrate-to-mongo -- --confirm` — all counts and totals verified (2026-12-26)
 - [ ] ⚠️ Atlas now contains the 4 demo accounts with public passwords — replace them with real accounts (user management UI is Phase 6)

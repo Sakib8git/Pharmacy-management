@@ -1,13 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Boxes, Pencil } from "lucide-react";
+import { ArrowLeft, Boxes, MinusCircle, PackagePlus, Pencil, SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/shared/empty-state";
 import { ExpiryBadge, StockBadge } from "@/components/shared/status-badges";
 import { MedicineThumb } from "@/components/shared/medicine-thumb";
 import { DateText, Money } from "@/components/layout/app-settings";
+import { MovementTypeBadge } from "@/features/inventory/movement-type";
+import { AdjustStockDialog, StockInDialog, StockOutDialog, WriteOffButton } from "@/features/inventory/stock-dialogs";
 import { requirePage } from "@/server/auth/current-user";
 import { getMedicineDetail } from "@/server/services/medicine.service";
 import { can } from "@/lib/permissions";
@@ -16,17 +18,6 @@ import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Medicine details" };
 
-const MOVEMENT_LABELS: Record<string, string> = {
-  initial: "Opening stock",
-  purchase: "Purchase",
-  sale: "Sale",
-  stock_in: "Stock in",
-  stock_out: "Stock out",
-  adjustment: "Adjustment",
-  expired_removal: "Expired removal",
-  transfer_in: "Transfer in",
-  transfer_out: "Transfer out",
-};
 
 export default async function MedicineDetailPage({ params }: PageProps<"/medicines/[id]">) {
   const ctx = await requirePage("medicines:view");
@@ -35,6 +26,7 @@ export default async function MedicineDetailPage({ params }: PageProps<"/medicin
   if (!detail) notFound();
   const { medicine: m, batches, movements } = detail;
   const canManage = can(ctx.user.role, "medicines:manage");
+  const canStock = can(ctx.user.role, "inventory:manage");
 
   const facts: [string, React.ReactNode][] = [
     ["Generic name", m.genericName ?? "—"],
@@ -72,13 +64,16 @@ export default async function MedicineDetailPage({ params }: PageProps<"/medicin
             </div>
           </div>
         </div>
-        {canManage && m.isActive && (
-          <Button asChild>
-            <Link href={`/medicines/${m.id}/edit`}>
-              <Pencil /> Edit
-            </Link>
-          </Button>
-        )}
+        <div className="flex gap-2">
+          {canStock && m.isActive && <StockInDialog medicine={{ id: m.id, name: [m.name, m.strength].filter(Boolean).join(" ") }} trigger={<Button variant="outline"><PackagePlus /> Stock in</Button>} />}
+          {canManage && m.isActive && (
+            <Button asChild>
+              <Link href={`/medicines/${m.id}/edit`}>
+                <Pencil /> Edit
+              </Link>
+            </Button>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -131,7 +126,8 @@ export default async function MedicineDetailPage({ params }: PageProps<"/medicin
                       <th className="px-3 pb-2 text-right font-medium">Quantity</th>
                       <th className="px-3 pb-2 text-right font-medium">Cost</th>
                       <th className="px-3 pb-2 font-medium">Mfg</th>
-                      <th className="px-6 pb-2 font-medium">Expiry</th>
+                      <th className="px-3 pb-2 font-medium">Expiry</th>
+                      {canStock && <th className="px-6 pb-2" />}
                     </tr>
                   </thead>
                   <tbody className="divide-y">
@@ -147,12 +143,30 @@ export default async function MedicineDetailPage({ params }: PageProps<"/medicin
                         <td className="px-3 py-2.5">
                           <DateText value={b.mfgDate} />
                         </td>
-                        <td className="px-6 py-2.5">
+                        <td className="px-3 py-2.5">
                           <div className="flex items-center gap-2">
                             <DateText value={b.expiryDate} />
                             {b.quantity > 0 && <ExpiryBadge expiryDate={b.expiryDate} />}
                           </div>
                         </td>
+                        {canStock && (
+                          <td className="px-6 py-2.5">
+                            <div className="flex justify-end gap-1">
+                              {isExpired(b.expiryDate) && b.quantity > 0 ? (
+                                <WriteOffButton batch={{ id: b.id, batchNumber: b.batchNumber, quantity: b.quantity, medicineName: m.name, unitType: m.unitType, valueAtCost: b.quantity * b.purchasePrice }} />
+                              ) : (
+                                <StockOutDialog
+                                  batch={{ id: b.id, batchNumber: b.batchNumber, quantity: b.quantity, medicineName: m.name, unitType: m.unitType }}
+                                  trigger={<Button variant="ghost" size="icon-sm" aria-label={`Stock out batch ${b.batchNumber}`} disabled={b.quantity === 0}><MinusCircle /></Button>}
+                                />
+                              )}
+                              <AdjustStockDialog
+                                batch={{ id: b.id, batchNumber: b.batchNumber, quantity: b.quantity, medicineName: m.name, unitType: m.unitType }}
+                                trigger={<Button variant="ghost" size="icon-sm" aria-label={`Adjust batch ${b.batchNumber}`}><SlidersHorizontal /></Button>}
+                              />
+                            </div>
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -192,7 +206,9 @@ export default async function MedicineDetailPage({ params }: PageProps<"/medicin
                       <td className="px-6 py-2.5 whitespace-nowrap text-muted-foreground">
                         <DateText value={mv.createdAt} withTime />
                       </td>
-                      <td className="px-3 py-2.5">{MOVEMENT_LABELS[mv.type] ?? mv.type}</td>
+                      <td className="px-3 py-2.5">
+                        <MovementTypeBadge type={mv.type} />
+                      </td>
                       <td className="px-3 py-2.5">{mv.batchNumber}</td>
                       <td className={cn("num px-3 py-2.5 text-right font-medium", mv.quantity > 0 ? "text-success" : "text-destructive")}>
                         {mv.quantity > 0 ? "+" : ""}

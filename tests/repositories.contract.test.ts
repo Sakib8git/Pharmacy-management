@@ -535,3 +535,78 @@ describe("mongodb seeding safety", () => {
     await db.dropDatabase();
   });
 });
+
+/* ------------------------- Inventory service (both drivers) ------------------------- */
+for (const driver of [sqliteDriver, mongoDriver]) {
+  describe(`inventory service: ${driver.name}`, () => {
+    const withCtx = async (fn: (ctx: import("../src/server/auth/current-user").ServiceContext, f: Fixture) => Promise<void>) => {
+      const inst = await driver.make();
+      try {
+        const f = await fixture(inst.repos);
+        const user = await inst.repos.users.create({ name: "Manager", email: "m@x.com", role: "manager", isActive: true, branchId: f.branch.id, passwordHash: "h" });
+        await fn({ user, branchId: f.branch.id, repos: inst.repos }, f);
+      } finally {
+        await inst.cleanup();
+      }
+    };
+
+    it("stock in: new batch, existing batch, expiry rules, movement + activity", () =>
+      withCtx(async (ctx, f) => {
+        const { stockIn } = await import("../src/server/services/inventory.service");
+        const r = ctx.repos;
+        const created = await stockIn(ctx, { medicineId: f.m.charlie.id, batchNumber: "C1", quantity: 40, unitCost: 0, mfgDate: null, expiryDate: addDaysKey(today, 300), reason: null });
+        assert.deepEqual([created.quantity, created.initialQuantity, created.purchasePrice], [40, 40, f.m.charlie.purchasePrice]);
+        const topped = await stockIn(ctx, { medicineId: f.m.charlie.id, batchNumber: " c1 ".trim().toUpperCase(), quantity: 10, unitCost: 0, mfgDate: null, expiryDate: null, reason: "Found" });
+        assert.deepEqual([topped.id, topped.quantity, topped.initialQuantity], [created.id, 50, 50]);
+        await assert.rejects(stockIn(ctx, { medicineId: f.m.charlie.id, batchNumber: "C1", quantity: 1, unitCost: 0, mfgDate: null, expiryDate: addDaysKey(today, 5), reason: null }), /already exists/);
+        await assert.rejects(stockIn(ctx, { medicineId: f.m.charlie.id, batchNumber: "C2", quantity: 1, unitCost: 0, mfgDate: null, expiryDate: today, reason: null }), /already expired/);
+        await assert.rejects(stockIn(ctx, { medicineId: f.m.charlie.id, batchNumber: "C3", quantity: 1, unitCost: 0, mfgDate: null, expiryDate: null, reason: null }), /required/);
+        const mv = await r.movements.list({ branchId: f.branch.id, medicineId: f.m.charlie.id, page: 1, pageSize: 10 });
+        assert.deepEqual(mv.items.map((m) => [m.type, m.quantity, m.balanceAfter]).sort(), [["stock_in", 10, 50], ["stock_in", 40, 40]]);
+        assert.equal((await r.activity.list({ page: 1, pageSize: 10, search: "Stock in" })).total, 2);
+        assert.equal((await r.medicines.findWithStock(f.m.charlie.id, f.branch.id, today))?.stock, 50);
+      }));
+
+    it("stock out: never below zero, records reason", () =>
+      withCtx(async (ctx, f) => {
+        const { stockOut } = await import("../src/server/services/inventory.service");
+        const b = (await ctx.repos.batches.findByNumber(f.m.alpha.id, f.branch.id, "A1"))!;
+        await assert.rejects(stockOut(ctx, { batchId: b.id, quantity: 6, reason: "Damaged" }), /Only 5/);
+        assert.equal((await ctx.repos.batches.findById(b.id))?.quantity, 5);
+        assert.equal(await ctx.repos.movements.countForMedicine(f.m.alpha.id), 0);
+        const after = await stockOut(ctx, { batchId: b.id, quantity: 2, reason: "Damaged" });
+        assert.equal(after.quantity, 3);
+        const [mv] = (await ctx.repos.movements.list({ branchId: f.branch.id, medicineId: f.m.alpha.id, page: 1, pageSize: 5 })).items;
+        assert.deepEqual([mv.type, mv.quantity, mv.balanceAfter, mv.reason, mv.userName], ["stock_out", -2, 3, "Damaged", "Manager"]);
+        await assert.rejects(stockOut(ctx, { batchId: "missing", quantity: 1, reason: "x" }), /not found/);
+      }));
+
+    it("adjustment: sets counted quantity and records the difference", () =>
+      withCtx(async (ctx, f) => {
+        const { adjustStock } = await import("../src/server/services/inventory.service");
+        const b = (await ctx.repos.batches.findByNumber(f.m.bravo.id, f.branch.id, "B-SOON"))!;
+        assert.equal((await adjustStock(ctx, { batchId: b.id, countedQuantity: 46, reason: "Physical count" })).quantity, 46);
+        assert.equal((await adjustStock(ctx, { batchId: b.id, countedQuantity: 60, reason: "Found stock" })).quantity, 60);
+        await assert.rejects(adjustStock(ctx, { batchId: b.id, countedQuantity: 60, reason: "x" }), /nothing to adjust/);
+        const items = (await ctx.repos.movements.list({ branchId: f.branch.id, type: "adjustment", page: 1, pageSize: 5 })).items;
+        assert.deepEqual(items.map((m) => [m.quantity, m.balanceAfter]).sort((a, b) => a[1] - b[1]), [[-4, 46], [14, 60]]);
+      }));
+
+    it("expired write-off: only expired batches, removes everything, buckets update", () =>
+      withCtx(async (ctx, f) => {
+        const { writeOffExpired, getExpiryOverview } = await import("../src/server/services/inventory.service");
+        const before = await getExpiryOverview(ctx);
+        assert.deepEqual(before.buckets.expired.map((b) => b.batchNumber), ["B-EXP"]);
+        assert.deepEqual(before.buckets["30"].map((b) => b.batchNumber), ["B-SOON"]);
+        assert.equal(before.summary.find((s) => s.key === "expired")?.value, 7 * 50);
+        const soon = (await ctx.repos.batches.findByNumber(f.m.bravo.id, f.branch.id, "B-SOON"))!;
+        await assert.rejects(writeOffExpired(ctx, soon.id), /not expired/);
+        const exp = before.buckets.expired[0];
+        assert.deepEqual(await writeOffExpired(ctx, exp.id), { quantity: 7, value: 350 });
+        await assert.rejects(writeOffExpired(ctx, exp.id), /no stock left/);
+        assert.equal((await getExpiryOverview(ctx)).buckets.expired.length, 0);
+        assert.equal((await ctx.repos.medicines.findWithStock(f.m.bravo.id, f.branch.id, today))?.expiredStock, 0);
+        assert.equal((await ctx.repos.movements.list({ branchId: f.branch.id, type: "expired_removal", page: 1, pageSize: 5 })).items[0].quantity, -7);
+      }));
+  });
+}

@@ -91,6 +91,25 @@ export function FilterSelect({
   );
 }
 
+/** From/to date inputs bound to `from` and `to` URL params. */
+export function DateRangeFilter({ className }: { className?: string }) {
+  const { update, params } = useUpdateParams();
+  const from = params.get("from") ?? "";
+  const to = params.get("to") ?? "";
+  return (
+    <div className={cn("flex items-center gap-1.5", className)}>
+      <Input type="date" aria-label="From date" value={from} max={to || undefined} onChange={(e) => update({ from: e.target.value || null })} className="h-9 w-[9.5rem]" />
+      <span className="text-xs text-muted-foreground">to</span>
+      <Input type="date" aria-label="To date" value={to} min={from || undefined} onChange={(e) => update({ to: e.target.value || null })} className="h-9 w-[9.5rem]" />
+      {(from || to) && (
+        <Button type="button" variant="ghost" size="icon-sm" aria-label="Clear dates" onClick={() => update({ from: null, to: null })}>
+          <X />
+        </Button>
+      )}
+    </div>
+  );
+}
+
 export function SortHeader({ label, field, className, defaultDir = "asc" }: { label: string; field: string; className?: string; defaultDir?: "asc" | "desc" }) {
   const { update, params } = useUpdateParams();
   const active = params.get("sort") === field;
