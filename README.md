@@ -76,6 +76,34 @@ Collections and indexes are created automatically at startup. Existing SQLite da
 
 How it works: the browser proves the password to Firebase and sends a fresh ID token; the server verifies it with the Admin SDK (signature, expiry, revocation, sign-in within 5 minutes), requires an **active** app user with the same email, and issues the app's own HTTP-only session cookie. Local password login is refused while Firebase mode is on.
 
+## Deploying to Netlify
+
+MediLedger is a server-rendered Next.js app (login, server actions, API routes), so it is deployed **from the Git repository**,
+not by uploading a `dist` folder. Netlify builds it and runs the server parts as functions.
+
+1. **Database:** production must use MongoDB Atlas (`DB_DRIVER=mongodb`). The SQLite file does not persist on Netlify.
+2. **Atlas network access:** Netlify functions use changing IP addresses, so Atlas → Network Access must allow `0.0.0.0/0`.
+   Keep a strong database password (it becomes the main protection).
+3. **Netlify:** Add new site → Import from Git → choose the GitHub repo. Build command `npm run build` (from `netlify.toml`).
+4. **Environment variables** (Netlify → Site configuration → Environment variables):
+
+   | Variable | Value |
+   |---|---|
+   | `DB_DRIVER` | `mongodb` |
+   | `MONGODB_URI` | your Atlas connection string (with the real password) |
+   | `MONGODB_DB` | `pharmacy` |
+   | `AUTH_SECRET` | 48+ random characters — generate with `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"` |
+   | `NEXT_SERVER_ACTIONS_ENCRYPTION_KEY` | generate with `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"` |
+   | `AUTH_DRIVER` | `local` or `firebase` |
+   | `STORAGE_DRIVER` / `NEXT_PUBLIC_STORAGE_DRIVER` | `local` (images are disabled) |
+   | `NEXT_PUBLIC_FIREBASE_*`, `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | only if `AUTH_DRIVER=firebase` |
+
+5. **Firebase sign-in only:** add the Netlify domain (e.g. `your-site.netlify.app`) in Firebase → Authentication → Settings → Authorized domains.
+6. Deploy. Every push to `main` redeploys automatically.
+
+Notes: `NEXT_PUBLIC_*` values are baked in at build time — redeploy after changing them. The login throttle is in-memory per
+server instance. Demo accounts are not shown on the login page in production builds.
+
 ## Limitations of local mode
 
 - SQLite is one file for one server process — not suitable for serverless hosting or many concurrent writers.
