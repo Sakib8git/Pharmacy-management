@@ -51,11 +51,20 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] Service tests on SQLite and MongoDB (stock in/out, adjustment, write-off, expiry buckets)
 - [ ] Stock transfer between branches — data model ready (`branchId`, `transfer_in/out` movement types); UI waits for multi-branch support
 
-### Phase 4 — Sales & purchases ⏳
-- [ ] POS (search, barcode, unit/pack, discounts, VAT, payment methods, customer, due)
-- [ ] Safe sale processing (transaction, FEFO, invoice numbers)
-- [ ] Invoice view + print (A4/thermal), sales history
-- [ ] Purchases (multi-line, batches, payment status), suppliers
+### Phase 4 — Sales & purchases ✅ (browser click-through QA pending)
+- [x] POS: product search, barcode scan (Enter adds exact match), unit/pack selling, quantity limits from live stock
+- [x] Item discounts (automatic per medicine), cart discount (amount or %), optional VAT, cash/card/mobile banking
+- [x] Customer optional: walk-in, existing customer search, or new customer inline; partial payment → customer due
+- [x] Safe sale processing in one transaction: stock check → FEFO allocation (expired excluded) → conditional batch decrements →
+      sale + lines + payment + movements → sequential invoice number; any failure rolls back everything
+- [x] Server recomputes all prices; POS preview uses the same pricing functions (identical to the paisa)
+- [x] Invoice page: A4 and 80 mm thermal layouts, auto-print, batch/expiry optional (settings)
+- [x] Sales history (search, payment method, date range, summary) and sale detail (profit hidden from salesman/viewer)
+- [x] Purchases: multi-line form (pack/unit, batch, cost, mfg/expiry), discount, upfront payment; batches created or topped up
+- [x] Purchase detail with supplier payments; record payments (no overpayment); payment status paid/partial/unpaid
+- [x] Suppliers: list with totals/outstanding, add/edit/delete (blocked when purchases exist), detail with history
+- [x] Service tests on SQLite and MongoDB (FEFO, rollback, packs, rounding, dues, concurrent checkout, purchases, payments)
+- [ ] Sales returns/refunds (deferred by decision)
 
 ### Phase 5 — Business management ⏳
 - [ ] Customers & due collection
@@ -79,7 +88,7 @@ _Last updated: 2026-12-26 (MongoDB adapter added)_
 - [x] MongoDB demo seed via in-memory SQLite staging + bulk inserts with an `_meta.seed` completion marker
 - [x] Demo data never auto-seeded into MongoDB unless `SEED_ON_EMPTY=true`; `npm run db:create-admin` for the first admin
 - [x] `npm run db:check` (ping, write/read, transaction commit + rollback in `_connection_test`)
-- [x] Contract tests (`npm run test:contract`): repository cases × 2 drivers, inventory service cases × 2 drivers, seed-safety case (39 tests)
+- [x] Contract tests (`npm run test:contract`): repository cases × 2 drivers, inventory + sales/purchase service cases × 2 drivers, seed-safety case (53 tests)
 - [x] `db:check` against Atlas — all checks OK (2026-12-26)
 - [x] SQLite data migrated to Atlas with `npm run db:migrate-to-mongo -- --confirm` — all counts and totals verified (2026-12-26)
 - [ ] ⚠️ Atlas now contains the 4 demo accounts with public passwords — replace them with real accounts (user management UI is Phase 6)

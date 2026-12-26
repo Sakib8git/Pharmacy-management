@@ -78,7 +78,13 @@ export default async function StockHistoryPage({ searchParams }: PageProps<"/inv
                     </td>
                     <td className="num px-3 py-2.5 text-right">{m.balanceAfter.toLocaleString()}</td>
                     <td className="max-w-64 truncate px-3 py-2.5 text-muted-foreground" title={m.reason ?? undefined}>
-                      {m.reason ?? "—"}
+                      {m.refType && m.refId ? (
+                        <Link href={`/${m.refType === "sale" ? "sales" : "purchases"}/${m.refId}`} className="hover:text-primary hover:underline">
+                          {m.reason}
+                        </Link>
+                      ) : (
+                        (m.reason ?? "—")
+                      )}
                     </td>
                     <td className="px-4 py-2.5 text-muted-foreground">{m.userName}</td>
                   </tr>

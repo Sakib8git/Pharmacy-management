@@ -610,3 +610,163 @@ for (const driver of [sqliteDriver, mongoDriver]) {
       }));
   });
 }
+
+/* ---------------------- Sales & purchases services (both drivers) ---------------------- */
+for (const driver of [sqliteDriver, mongoDriver]) {
+  describe(`sales & purchases services: ${driver.name}`, () => {
+    type Ctx = import("../src/server/auth/current-user").ServiceContext;
+    const withCtx = async (fn: (ctx: Ctx, f: Fixture) => Promise<void>) => {
+      const inst = await driver.make();
+      try {
+        const f = await fixture(inst.repos);
+        const user = await inst.repos.users.create({ name: "Cashier", email: "c@x.com", role: "salesman", isActive: true, branchId: f.branch.id, passwordHash: "h" });
+        await fn({ user, branchId: f.branch.id, repos: inst.repos }, f);
+      } finally {
+        await inst.cleanup();
+      }
+    };
+    const sale = (lines: { medicineId: string; unit?: "unit" | "pack"; quantity: number }[], extra: Partial<import("../src/server/services/sale.service").CompleteSaleInput> = {}) => ({
+      lines: lines.map((l) => ({ unit: "unit" as const, ...l })),
+      discount: null,
+      paymentMethod: "cash" as const,
+      paymentReference: null,
+      amountReceived: 100_000_000,
+      payInFull: true,
+      customer: null,
+      ...extra,
+    });
+
+    it("sale: FEFO across batches, expired stock skipped, movements, payment, invoice numbers", () =>
+      withCtx(async (ctx, f) => {
+        const { completeSale, getSaleDetail } = await import("../src/server/services/sale.service");
+        const s = await completeSale(ctx, sale([{ medicineId: f.m.bravo.id, quantity: 60 }], { amountReceived: 20_000 }));
+        assert.match(s.invoiceNumber, /^INV-\d{4}-000001$/);
+        assert.deepEqual([s.subtotal, s.total, s.paidAmount, s.changeAmount, s.dueAmount], [18_000, 18_000, 18_000, 2_000, 0]);
+        assert.equal(s.totalCost, 60 * 50);
+        const detail = await getSaleDetail(ctx, s.id);
+        assert.deepEqual(detail!.items.map((i) => [i.batchNumber, i.quantity]).sort(), [["B-LATE", 10], ["B-SOON", 50]]);
+        const byNum = async (n: string) => (await ctx.repos.batches.findByNumber(f.m.bravo.id, f.branch.id, n))!.quantity;
+        assert.deepEqual([await byNum("B-SOON"), await byNum("B-LATE"), await byNum("B-EXP")], [0, 10, 7]);
+        const mv = await ctx.repos.movements.list({ branchId: f.branch.id, type: "sale", page: 1, pageSize: 10 });
+        assert.deepEqual(mv.items.map((m) => [m.batchNumber, m.quantity, m.balanceAfter, m.refId]).sort(), [["B-LATE", -10, 10, s.id], ["B-SOON", -50, 0, s.id]]);
+        const s2 = await completeSale(ctx, sale([{ medicineId: f.m.alpha.id, quantity: 1 }]));
+        assert.match(s2.invoiceNumber, /-000002$/);
+        assert.equal((await ctx.repos.sales.list({ page: 1, pageSize: 5 })).total, 2);
+      }));
+
+    it("sale: insufficient (non-expired) stock rolls everything back", () =>
+      withCtx(async (ctx, f) => {
+        const { completeSale } = await import("../src/server/services/sale.service");
+        // 70 sellable (+7 expired). Asking for 71 must fail, and the alpha line before it must not be sold either.
+        await assert.rejects(completeSale(ctx, sale([{ medicineId: f.m.alpha.id, quantity: 2 }, { medicineId: f.m.bravo.id, quantity: 71 }])), /only 70 available/);
+        assert.equal((await ctx.repos.batches.findByNumber(f.m.alpha.id, f.branch.id, "A1"))!.quantity, 5);
+        assert.equal((await ctx.repos.batches.findByNumber(f.m.bravo.id, f.branch.id, "B-SOON"))!.quantity, 50);
+        assert.equal((await ctx.repos.sales.list({ page: 1, pageSize: 5 })).total, 0);
+        assert.equal(await ctx.repos.counters.next("invoice:" + new Date().getFullYear()), 1, "invoice counter rolled back too");
+        // Two lines of the same medicine share the same stock pool.
+        await assert.rejects(completeSale(ctx, sale([{ medicineId: f.m.alpha.id, quantity: 3 }, { medicineId: f.m.alpha.id, quantity: 3 }])), /Not enough stock/);
+        await assert.rejects(completeSale(ctx, sale([{ medicineId: f.m.charlie.id, quantity: 1 }])), /only 0 available/);
+      }));
+
+    it("sale: pack units convert to base units", () =>
+      withCtx(async (ctx, f) => {
+        const { completeSale } = await import("../src/server/services/sale.service");
+        const pk = await ctx.repos.medicines.create(medicineData({ name: "Packed", packUnit: "strip", packSize: 10, sellingPrice: 120 }));
+        await ctx.repos.batches.create({ medicineId: pk.id, branchId: f.branch.id, batchNumber: "P1", quantity: 25, initialQuantity: 25, purchasePrice: 90, mfgDate: null, expiryDate: addDaysKey(today, 400), supplierId: null });
+        const s = await completeSale(ctx, sale([{ medicineId: pk.id, unit: "pack", quantity: 2 }, { medicineId: pk.id, quantity: 3 }]));
+        assert.equal(s.subtotal, 23 * 120);
+        assert.equal((await ctx.repos.batches.findByNumber(pk.id, f.branch.id, "P1"))!.quantity, 2);
+        await assert.rejects(completeSale(ctx, sale([{ medicineId: pk.id, unit: "pack", quantity: 1 }])), /Not enough stock/);
+        await assert.rejects(completeSale(ctx, sale([{ medicineId: f.m.alpha.id, unit: "pack", quantity: 1 }])), /not sold by pack/);
+      }));
+
+    it("sale: item discount, cart discount and VAT match the POS preview to the paisa", () =>
+      withCtx(async (ctx, f) => {
+        const { completeSale } = await import("../src/server/services/sale.service");
+        const { computeTotals, percentOf } = await import("../src/server/services/pricing");
+        const { DEFAULT_SETTINGS } = await import("../src/server/services/settings-defaults");
+        await ctx.repos.settings.save(f.branch.id, { ...DEFAULT_SETTINGS, vatPercent: 5 });
+        await ctx.repos.medicines.update(f.m.bravo.id, { discountPercent: 3.33 });
+        const s = await completeSale(ctx, sale([{ medicineId: f.m.bravo.id, quantity: 60 }], { discount: { type: "percent", value: 10 } }));
+        // What the POS computes client-side: one rounding per line.
+        const gross = 60 * 300;
+        const preview = computeTotals([{ quantity: 60, unitPrice: 300, unitCost: 0, discountPercent: 3.33, gross, discount: percentOf(gross, 3.33), lineTotal: 0, cost: 0 }], { type: "percent", value: 10 }, 5);
+        assert.deepEqual([s.subtotal, s.itemDiscount, s.discount, s.vatAmount, s.total], [preview.subtotal, preview.itemDiscount, preview.discount, preview.vatAmount, preview.total]);
+        const items = await ctx.repos.sales.items(s.id);
+        assert.equal(items.reduce((a, i) => a + i.discount, 0), s.itemDiscount);
+        assert.equal(s.profit, s.total - s.vatAmount - s.totalCost);
+      }));
+
+    it("sale: payment and due rules", () =>
+      withCtx(async (ctx, f) => {
+        const { completeSale } = await import("../src/server/services/sale.service");
+        const line = [{ medicineId: f.m.alpha.id, quantity: 1 }]; // 500 paisa
+        await assert.rejects(completeSale(ctx, sale(line, { amountReceived: 300, payInFull: false })), /needs a customer/);
+        await assert.rejects(completeSale(ctx, sale(line, { amountReceived: 300, payInFull: true })), /less than the total/);
+        await assert.rejects(completeSale(ctx, sale(line, { paymentMethod: "card", paymentReference: "T1", amountReceived: 900, payInFull: false })), /cannot exceed/);
+        const credit = await completeSale(ctx, sale(line, { amountReceived: 200, payInFull: false, customer: { name: "Rahim", phone: "01700000000" } }));
+        assert.deepEqual([credit.paidAmount, credit.dueAmount, credit.customerName], [200, 300, "Rahim"]);
+        const again = await completeSale(ctx, sale(line, { customer: { name: "Different name", phone: "01700000000" } }));
+        assert.equal(again.customerId, credit.customerId, "existing phone reuses the customer");
+        const card = await completeSale(ctx, sale(line, { paymentMethod: "card", paymentReference: "APPR-9", amountReceived: 0, payInFull: true }));
+        assert.deepEqual([card.paidAmount, card.changeAmount], [500, 0]);
+        const c = await ctx.repos.customers.findWithTotals(credit.customerId!);
+        assert.deepEqual([c?.saleCount, c?.outstanding], [2, 300]);
+        assert.equal((await ctx.repos.payments.listByCustomer(credit.customerId!)).length, 2);
+      }));
+
+    it("sale: two concurrent checkouts of the last units never oversell", () =>
+      withCtx(async (ctx, f) => {
+        const { completeSale } = await import("../src/server/services/sale.service");
+        const results = await Promise.allSettled([completeSale(ctx, sale([{ medicineId: f.m.alpha.id, quantity: 3 }])), completeSale(ctx, sale([{ medicineId: f.m.alpha.id, quantity: 3 }]))]);
+        assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+        assert.equal((await ctx.repos.batches.findByNumber(f.m.alpha.id, f.branch.id, "A1"))!.quantity, 2);
+        assert.equal((await ctx.repos.sales.list({ page: 1, pageSize: 5 })).total, 1);
+      }));
+
+    it("purchase: creates or tops up batches, converts packs, tracks supplier balance and payments", () =>
+      withCtx(async (ctx, f) => {
+        const { createPurchase, recordPurchasePayment, getPurchaseDetail } = await import("../src/server/services/purchase.service");
+        const sup = await ctx.repos.suppliers.create({ name: "Rahim", companyName: "Dhaka Pharma", phone: null, email: null, address: null });
+        const pk = await ctx.repos.medicines.create(medicineData({ name: "Packed", packUnit: "box", packSize: 20, purchasePrice: 100 }));
+        const base = { supplierId: sup.id, supplierInvoice: "SI-1", purchaseDate: today, discount: 100, paymentMethod: "cash" as const, notes: null };
+        const p = await createPurchase(ctx, {
+          ...base,
+          paidAmount: 1_000,
+          lines: [
+            { medicineId: pk.id, batchNumber: "BX1", unit: "pack", quantity: 3, unitCost: 2_500, mfgDate: null, expiryDate: addDaysKey(today, 500) },
+            { medicineId: f.m.bravo.id, batchNumber: "B-LATE", unit: "unit", quantity: 30, unitCost: 55, mfgDate: null, expiryDate: addDaysKey(today, 200) },
+          ],
+        });
+        assert.match(p.purchaseNumber, /^PUR-\d{4}-00001$/);
+        assert.deepEqual([p.subtotal, p.total, p.paidAmount, p.paymentStatus], [3 * 2_500 + 30 * 55, 3 * 2_500 + 30 * 55 - 100, 1_000, "partial"]);
+        const bx = (await ctx.repos.batches.findByNumber(pk.id, f.branch.id, "BX1"))!;
+        assert.deepEqual([bx.quantity, bx.purchasePrice, bx.supplierId], [60, 125, sup.id]);
+        assert.equal((await ctx.repos.medicines.findById(pk.id))!.purchasePrice, 125, "default cost follows the latest purchase");
+        const late = (await ctx.repos.batches.findByNumber(f.m.bravo.id, f.branch.id, "B-LATE"))!;
+        assert.deepEqual([late.quantity, late.initialQuantity], [50, 50]);
+        const detail = await getPurchaseDetail(ctx, p.id);
+        assert.deepEqual(detail!.items.map((i) => [i.batchNumber, i.quantity, i.unitCost, i.lineTotal]).sort(), [["B-LATE", 30, 55, 1_650], ["BX1", 60, 125, 7_500]]);
+        assert.equal((await ctx.repos.movements.list({ branchId: f.branch.id, type: "purchase", page: 1, pageSize: 5 })).total, 2);
+        let s = await ctx.repos.suppliers.findWithTotals(sup.id);
+        assert.deepEqual([s?.purchaseCount, s?.outstanding], [1, p.total - 1_000]);
+
+        await assert.rejects(recordPurchasePayment(ctx, { purchaseId: p.id, amount: p.total, method: "cash", note: null }), /exceeds/);
+        await recordPurchasePayment(ctx, { purchaseId: p.id, amount: p.total - 1_000, method: "mobile_banking", note: "bKash" });
+        assert.equal((await ctx.repos.purchases.findById(p.id))!.paymentStatus, "paid");
+        s = await ctx.repos.suppliers.findWithTotals(sup.id);
+        assert.equal(s?.outstanding, 0);
+        assert.equal((await ctx.repos.supplierPayments.listBySupplier(sup.id)).length, 2);
+        await assert.rejects(recordPurchasePayment(ctx, { purchaseId: p.id, amount: 1, method: "cash", note: null }), /already fully paid/);
+
+        // Mismatched expiry on an existing batch number rolls back the whole purchase.
+        await assert.rejects(
+          createPurchase(ctx, { ...base, discount: 0, paidAmount: 0, lines: [{ medicineId: pk.id, batchNumber: "NEW", unit: "unit", quantity: 1, unitCost: 1, mfgDate: null, expiryDate: addDaysKey(today, 300) }, { medicineId: f.m.bravo.id, batchNumber: "B-LATE", unit: "unit", quantity: 1, unitCost: 1, mfgDate: null, expiryDate: addDaysKey(today, 999) }] }),
+          /already exists with expiry/,
+        );
+        assert.equal(await ctx.repos.batches.findByNumber(pk.id, f.branch.id, "NEW"), null);
+        await assert.rejects(createPurchase(ctx, { ...base, paidAmount: 999_999, lines: [{ medicineId: pk.id, batchNumber: "X", unit: "unit", quantity: 1, unitCost: 1_000, mfgDate: null, expiryDate: addDaysKey(today, 300) }] }), /cannot exceed/);
+        await assert.rejects(createPurchase(ctx, { ...base, paidAmount: 0, lines: [{ medicineId: pk.id, batchNumber: "X", unit: "unit", quantity: 1, unitCost: 1_000, mfgDate: null, expiryDate: today }] }), /already expired/);
+      }));
+  });
+}
