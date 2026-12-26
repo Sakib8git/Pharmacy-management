@@ -1,36 +1,74 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Nirapod — Pharmacy Management System
 
-## Getting Started
+Inventory with batch-level expiry tracking, FEFO point of sale, purchases, suppliers, customers, expenses and reports.
+Built with Next.js 16 (App Router), TypeScript, Tailwind CSS v4 and shadcn/ui.
 
-First, run the development server:
+Progress and decisions: see [PROJECT_PROGRESS.md](PROJECT_PROGRESS.md).
+
+## Quick start (local, no accounts or keys needed)
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open http://localhost:3000. On first start the app creates `data/pharmacy.db` (SQLite) and loads demo data.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Role | Email | Password |
+|---|---|---|
+| Admin | admin@pharmacy.local | Admin@123 |
+| Manager | manager@pharmacy.local | Manager@123 |
+| Salesman | sales@pharmacy.local | Sales@123 |
+| Viewer | viewer@pharmacy.local | Viewer@123 |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+These demo accounts exist only in the local SQLite database and are listed on the login page in development builds.
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Command | What it does |
+|---|---|
+| `npm run dev` | Development server |
+| `npm run build` / `npm start` | Production build / server |
+| `npm run typecheck` · `npm run lint` | TypeScript and ESLint |
+| `npm run test:contract` | Repository contract tests — same cases against SQLite and an in-memory MongoDB replica set |
+| `npm run db:reset` | Delete `data/pharmacy.db` and re-seed demo data (stop the dev server first) |
+| `npm run db:generate` | Generate a SQL migration after changing `src/server/db/schema.ts` |
+| `npm run db:check` | Check the MongoDB connection from `.env.local` (sign-in, ping, write/read, transaction commit + rollback) |
+| `npm run db:migrate-to-mongo -- --confirm` | Copy `data/pharmacy.db` into an **empty** MongoDB database (snapshot read, counts + totals verified). Without `--confirm` it is a dry run |
+| `npm run db:create-admin -- --email you@example.com --name "Your Name"` | Create an admin account; password is typed at a hidden prompt (or `ADMIN_PASSWORD` env for non-interactive shells) |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Architecture
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+src/
+  app/                    routes (App Router): (dashboard)/…, login, api/
+  components/             ui (shadcn), layout (sidebar/topbar), shared
+  features/<module>/      module UI, server actions and Zod schemas
+  server/
+    container.ts          picks implementations from env (DB/AUTH/STORAGE_DRIVER)
+    repositories/types.ts repository interfaces (the only DB contract services use)
+    repositories/local/   SQLite implementation (better-sqlite3 + Drizzle)
+    repositories/mongodb/ MongoDB implementation (official driver, no Mongoose)
+    services/             business rules (pricing, FEFO, stock, numbering…)
+    auth/ storage/ db/    providers, session, schema/migrations/seed
+```
 
-## Deploy on Vercel
+Money is stored as integer paisa, quantities in base units, timestamps as ISO UTC strings and calendar dates as `YYYY-MM-DD`.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Switching to MongoDB Atlas
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+1. In `.env.local` set `MONGODB_URI` (with the real, URL-encoded password) and `MONGODB_DB=pharmacy`.
+2. `npm run db:check` — every line must say `OK`.
+3. Create your admin: `npm run db:create-admin -- --email you@example.com --name "Your Name"` (with `DB_DRIVER=mongodb` set in `.env.local`, or prefix the command with it).
+   Alternatively, for a demo database, set `SEED_ON_EMPTY=true` once; the demo accounts (public passwords above) will be created.
+4. Set `DB_DRIVER=mongodb` in `.env.local` and restart `npm run dev`.
+
+Collections and indexes are created automatically at startup. Existing SQLite data is only copied when you run `npm run db:migrate-to-mongo -- --confirm`.
+
+## Limitations of local mode
+
+- SQLite is one file for one server process — not suitable for serverless hosting or many concurrent writers.
+- Local transactions are serialised in-process.
+- Uploaded images live in `storage/uploads/` — back it up together with `data/`.
+- Authentication is local (bcrypt + signed HTTP-only cookie). Firebase Auth/Storage adapters are not implemented yet.
+- Not production-hardened yet: no deployment security review, rate limiting is in-memory only.

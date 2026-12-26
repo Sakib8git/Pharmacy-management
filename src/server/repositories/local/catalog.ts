@@ -117,7 +117,7 @@ export function categoryRepo({ db }: DbHandle): CategoryRepository {
           description: t.categories.description,
           createdAt: t.categories.createdAt,
           updatedAt: t.categories.updatedAt,
-          medicineCount: sql<number>`(select count(*) from medicines m where m.category_id = ${t.categories.id})`,
+          medicineCount: sql<number>`(select count(*) from medicines m where m.category_id = "categories"."id")`,
         })
         .from(t.categories)
         .orderBy(sql`${t.categories.name} collate nocase`)

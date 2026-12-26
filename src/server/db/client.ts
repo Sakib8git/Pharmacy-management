@@ -13,7 +13,7 @@ export interface DbHandle {
 }
 
 export function databasePath() {
-  return path.resolve(process.cwd(), process.env.DATABASE_PATH || "data/pharmacy.db");
+  return path.resolve(/*turbopackIgnore: true*/ process.cwd(), process.env.DATABASE_PATH || "data/pharmacy.db");
 }
 
 export function openDatabase(file = databasePath()): DbHandle {
@@ -23,7 +23,7 @@ export function openDatabase(file = databasePath()): DbHandle {
   sqlite.pragma("foreign_keys = ON");
   sqlite.pragma("busy_timeout = 5000");
   const db = drizzle(sqlite, { schema });
-  migrate(db, { migrationsFolder: path.resolve(process.cwd(), "drizzle") });
+  migrate(db, { migrationsFolder: path.resolve(/*turbopackIgnore: true*/ process.cwd(), "drizzle") });
   return { sqlite, db };
 }
 

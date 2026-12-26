@@ -9,7 +9,12 @@
     "lint": "eslint",
     "db:reset": "tsx scripts/db-reset.ts",
     "db:generate": "drizzle-kit generate",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "db:check": "node --conditions=react-server --import tsx scripts/db-check.ts",
+    "db:create-admin": "node --conditions=react-server --import tsx scripts/create-admin.ts",
+    "test:contract": "node --conditions=react-server --import tsx --test --test-concurrency=1 tests/repositories.contract.test.ts",
+    "test": "npm run test:contract",
+    "db:migrate-to-mongo": "node --conditions=react-server --import tsx scripts/migrate-sqlite-to-mongo.ts"
   },
   "dependencies": {
     "bcryptjs": "^3.0.3",
@@ -24,6 +29,7 @@
     "jspdf": "^4.2.1",
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^1.96.0",
+    "mongodb": "^7.10.1",
     "next": "16.5.3",
     "next-themes": "^0.4.6",
     "papaparse": "^5.7.2",
@@ -38,6 +44,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@next/env": "^16.5.3",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/better-sqlite3": "^9.6.0",
     "@types/node": "^20",
@@ -47,6 +54,7 @@
     "drizzle-kit": "^0.31.11",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
+    "mongodb-memory-server": "^12.1.0",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.16",
     "typescript": "^5"

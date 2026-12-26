@@ -16,7 +16,7 @@ export function getAuthSecret(): Uint8Array {
     if (process.env.NODE_ENV === "production") {
       throw new Error("AUTH_SECRET must be set in production (at least 32 random characters).");
     }
-    const file = path.resolve(process.cwd(), "data/.auth-secret");
+    const file = path.resolve(/*turbopackIgnore: true*/ process.cwd(), "data/.auth-secret");
     try {
       secret = fs.readFileSync(file, "utf8").trim();
     } catch {

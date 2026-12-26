@@ -27,17 +27,39 @@ async function build(): Promise<Container> {
   let repos: Repositories;
   if (dbDriver === "local") {
     repos = createLocalRepositories(getDbHandle());
+    // First run: load demo data so the app is usable immediately (opt out with SEED_ON_EMPTY=false).
+    if ((await repos.users.list()).length === 0 && process.env.SEED_ON_EMPTY !== "false") {
+      console.info("[pharmacy] Empty database detected — loading demo data…");
+      await seedDatabase(repos, (m) => console.info(`[seed] ${m}`));
+    }
   } else if (dbDriver === "mongodb") {
-    const { createMongoRepositories } = await import("@/server/repositories/mongodb");
-    repos = await createMongoRepositories();
+    const [{ createMongoRepositories }, { getMongo, scrubError }, { getSeedStatus, seedMongo }] = await Promise.all([
+      import("@/server/repositories/mongodb"),
+      import("@/server/db/mongo"),
+      import("@/server/db/seed-mongo"),
+    ]);
+    try {
+      repos = await createMongoRepositories();
+      const { db } = await getMongo();
+      if ((await getSeedStatus(db)) === "in_progress") {
+        throw new Error(
+          "A previous demo seed into MongoDB did not finish (_meta.seed is 'in_progress'). Empty the database's collections in Atlas, then restart.",
+        );
+      }
+      if ((await repos.users.list()).length === 0) {
+        // Demo accounts have publicly known passwords, so cloud databases are never seeded implicitly.
+        if (process.env.SEED_ON_EMPTY === "true") {
+          console.info("[pharmacy] Empty MongoDB database and SEED_ON_EMPTY=true — loading demo data…");
+          await seedMongo(db, (m) => console.info(`[seed] ${m}`));
+        } else {
+          console.warn("[pharmacy] MongoDB database has no users. Run `npm run db:create-admin` to create the first admin account.");
+        }
+      }
+    } catch (err) {
+      throw scrubError(err);
+    }
   } else {
     throw new Error(`Unknown DB_DRIVER "${dbDriver}". Use "local" or "mongodb".`);
-  }
-
-  // First run: load demo data so the app is usable immediately.
-  if ((await repos.users.list()).length === 0 && process.env.SEED_ON_EMPTY !== "false") {
-    console.info("[pharmacy] Empty database detected — loading demo data…");
-    await seedDatabase(repos, (m) => console.info(`[seed] ${m}`));
   }
 
   const storage = process.env.STORAGE_DRIVER === "firebase" ? createFirebaseStorageProvider() : createLocalStorageProvider();

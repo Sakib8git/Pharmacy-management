@@ -1,6 +1,6 @@
 # Project Progress — Nirapod Pharmacy Management System
 
-_Last updated: 2026-12-26_
+_Last updated: 2026-12-26 (MongoDB adapter added)_
 
 ## Approved decisions
 
@@ -9,7 +9,7 @@ _Last updated: 2026-12-26_
 | Framework | Next.js 16.5 (App Router, Turbopack), TypeScript strict, Tailwind v4, shadcn/ui (Radix), Lucide |
 | Rendering | `cacheComponents` **disabled** — every page is per-user and dynamic (auth-gated dashboard on a synchronous local DB) |
 | Local DB | SQLite (`better-sqlite3` + Drizzle) at `data/pharmacy.db`, auto-migrated, auto-seeded when empty |
-| Cloud DB | MongoDB Atlas via the same repository interfaces (`DB_DRIVER=mongodb`) — adapter pending |
+| Cloud DB | MongoDB Atlas via the same repository interfaces (`DB_DRIVER=mongodb`) — official driver, contract-tested against SQLite |
 | Units | Stock in base units (tablet, bottle…) + optional pack (e.g. strip of 10); POS sells unit or pack |
 | Batches | Batch is the source of truth for stock; automatic **FEFO** allocation; batches with `expiry ≤ today` are unsellable |
 | Money | Integer paisa everywhere; BDT default with lakh grouping |
@@ -31,12 +31,13 @@ _Last updated: 2026-12-26_
 - [x] Deterministic demo seed (50 products, batches, 90 days of FEFO sales, purchases, expenses)
 - [x] Dashboard with live KPIs, charts, alerts, recent sales/activity
 
-### Phase 2 — Core product management ⏳
-- [ ] Medicine CRUD with image upload/replace
-- [ ] Categories
-- [ ] Search, filter (category/brand/stock), sort, pagination
-- [ ] Medicine detail with batches & stock history
-- [ ] CSV/Excel import & export
+### Phase 2 — Core product management 🚧 (code complete, browser QA pending)
+- [x] Medicine CRUD with image upload/replace (archive instead of delete when stock history exists)
+- [x] Categories (create/edit/delete, delete blocked while in use)
+- [x] Search, filter (category/brand/stock/archived), sort, pagination (URL-driven)
+- [x] Medicine detail with batches & stock history
+- [x] CSV/Excel import (all-or-nothing validation) & export, import templates
+- [ ] Manual browser QA of forms and image upload
 
 ### Phase 3 — Inventory ⏳
 - [ ] Stock in / stock out / adjustment with reasons
@@ -61,9 +62,28 @@ _Last updated: 2026-12-26_
 - [ ] Pharmacy settings
 
 ### Phase 7 — Testing & QA ⏳
-### Phase 8 — Cloud integration ⏳
-- [ ] MongoDB repository adapter (user is provisioning Atlas)
+### Phase 8 — Cloud integration 🚧
+- [x] MongoDB repository adapter (`src/server/repositories/mongodb/`) implementing every repository interface
+  - string UUID `_id`, integer paisa, same string date formats; `$lookup`/aggregation for stock & totals
+  - atomic `findOneAndUpdate` for batch decrements, `$inc` + upsert counters, per-branch settings upsert
+  - SQLite foreign-key rules reproduced (category delete nulls medicines; supplier delete refused while purchases exist; FK checks on create)
+  - transactions via `ClientSession.withTransaction`, session-bound repositories, nested calls join
+  - indexes created idempotently at startup (partial unique indexes for nullable barcode/phone)
+- [x] MongoDB demo seed via in-memory SQLite staging + bulk inserts with an `_meta.seed` completion marker
+- [x] Demo data never auto-seeded into MongoDB unless `SEED_ON_EMPTY=true`; `npm run db:create-admin` for the first admin
+- [x] `npm run db:check` (ping, write/read, transaction commit + rollback in `_connection_test`)
+- [x] Contract tests (`npm run test:contract`): 15 cases × 2 drivers + seed-safety case
+- [x] `db:check` against Atlas — all checks OK (2026-12-26)
+- [x] SQLite data migrated to Atlas with `npm run db:migrate-to-mongo -- --confirm` — all counts and totals verified (2026-12-26)
+- [ ] ⚠️ Atlas now contains the 4 demo accounts with public passwords — replace them with real accounts (user management UI is Phase 6)
 - [ ] Firebase Auth / Storage adapters
+
+## Notes for the MongoDB driver
+- `withTransaction` may re-run a transaction callback on transient errors. All service callbacks only touch the database.
+  Exception: `seedDatabase` keeps in-memory simulation state (PRNG, batch quantities) inside its callback, so it is never
+  run inside a MongoDB transaction — MongoDB is seeded through the SQLite staging copy instead.
+- Search uses case-insensitive regex (escaped); SQLite `LIKE`/`NOCASE` only fold ASCII, so results can differ for non-ASCII letters.
+- Bugs found by the contract tests: category `medicineCount` was always 0 in SQLite (unqualified column in a subquery) — fixed.
 
 ## Known limitations (local mode)
 - SQLite is a single file for a single server process — not for serverless hosting or many concurrent writers.
